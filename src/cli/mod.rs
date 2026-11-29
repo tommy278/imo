@@ -1,22 +1,26 @@
 pub mod utils;
 
-use rustyline::error::ReadlineError;
-use rustyline::{DefaultEditor, Result};
-use crate::cli::utils::handle_watchpoint_setting;
 use crate::dwarf::debug_info::ParamType;
 use crate::session::DebugSession;
 use owo_colors::OwoColorize;
+use rustyline::error::ReadlineError;
+use rustyline::{DefaultEditor, Result};
 use utils::{
     display_backtrace_help, display_break_help, display_clear_help, display_continue_help,
-    display_delete_help, display_disable_help, display_disw_help, display_ew_help,
-    display_enable_help, display_error, display_finish_help, display_help, display_info_help,
-    display_list_help, display_next_help, display_print_help, display_quit_help, 
-    display_single_step_help, display_step_help, display_watch_help, display_wd_help,
-    flush_output, get_address, handle_breakpoint_setting, handle_breakpoint_clearing,
-    handle_breakpoint_with_addr, handle_cmd, handle_event_by_index, parse_arg, parse_line_arg,
+    display_delete_help, display_disable_help, display_disw_help, display_enable_help,
+    display_error, display_ew_help, display_finish_help, display_help, display_info_help,
+    display_list_help, display_next_help, display_print_help, display_quit_help,
+    display_single_step_help, display_step_help, display_watch_help, display_wd_help, flush_output,
+    get_address, handle_cmd, handle_event_by_index, parse_arg, parse_line_arg,
 };
 
 use crate::session::operations::OperationType;
+
+#[cfg(target_os = "linux")]
+use crate::cli::utils::{
+    handle_breakpoint_clearing, handle_breakpoint_setting, handle_breakpoint_with_addr,
+    handle_watchpoint_setting,
+};
 
 /// Display an interactive menu at breakpoints
 pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEditor) -> Result<()> {
@@ -65,23 +69,27 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
 
                     "f" | "fin" | "finish" => handle_cmd!(session, session.begin_finish()),
 
+                    #[cfg(target_os = "linux")]
                     "w" | "watch" => {
                         let arg = parse_arg!(parts, "break");
                         // Handle setting watchpoint if var name and line_number are provided
                         // Example : watch foo:32
                         if let Some((var_name, line_num)) = arg.split_once(":") {
                             let line_number = parse_line_arg!(line_num, u32);
-                            
+
                             // By default, the trigger is only when the variable changes of value
                             let access = parts.next().unwrap_or("c");
 
                             handle_watchpoint_setting(session, &var_name, access, line_number);
                             continue;
                         } else {
-                            display_error!("Please provide the variable name and the corresponding line")
+                            display_error!(
+                                "Please provide the variable name and the corresponding line"
+                            )
                         }
                     }
 
+                    #[cfg(target_os = "linux")]
                     "b" | "break" => {
                         let arg = parse_arg!(parts, "break");
 
@@ -97,8 +105,9 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         if let Some((file_name, line_num)) = arg.split_once(":") {
                             let line_number = parse_line_arg!(line_num, u32);
 
-                            let line_index = session.get_specific_breakpoint_target(file_name, line_number);
-                            
+                            let line_index =
+                                session.get_specific_breakpoint_target(file_name, line_number);
+
                             handle_breakpoint_setting(session, &line_index, line_number);
                             continue;
                         }
@@ -118,6 +127,7 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         };
                         handle_breakpoint_setting(session, &line_index, line_number);
                     }
+                    #[cfg(target_os = "linux")]
                     "clear" => {
                         let arg = parse_arg!(parts, "clear");
 
@@ -146,30 +156,33 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         let line_number = parse_line_arg!(arg, u32);
                         handle_breakpoint_clearing(session, line_number, None);
                     }
+                    #[cfg(target_os = "linux")]
                     "d" | "delete" => {
                         let arg = parse_arg!(parts, "delete");
-                        
+
                         let user_index = parse_line_arg!(arg, usize);
                         handle_event_by_index(
                             session,
                             user_index,
                             |s, idx| s.delete_breakpoint(idx),
                             "delete",
-                            OperationType::Breakpoint
+                            OperationType::Breakpoint,
                         );
                     }
+                    #[cfg(target_os = "linux")]
                     "dw" | "delete-w" | "delete-watchpoint" | "del-watch" => {
                         let arg = parse_arg!(parts, "delete-watchpoint");
 
                         let user_index = parse_line_arg!(arg, usize);
                         handle_event_by_index(
-                            session, 
-                            user_index, 
-                            |s, idx| s.delete_watchpoint(idx), 
+                            session,
+                            user_index,
+                            |s, idx| s.delete_watchpoint(idx),
                             "delete ",
-                            OperationType::Watchpoint
+                            OperationType::Watchpoint,
                         );
                     }
+                    #[cfg(target_os = "linux")]
                     "e" | "enable" => {
                         let arg = parse_arg!(parts, "enable");
 
@@ -179,9 +192,10 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                             user_index,
                             |s, idx| s.enable_breakpoint(idx),
                             "enable",
-                            OperationType::Breakpoint
+                            OperationType::Breakpoint,
                         );
                     }
+                    #[cfg(target_os = "linux")]
                     "ew" | "enable-w" | "enable-watchpoint" | "ena-watch" => {
                         let arg = parse_arg!(parts, "enable");
 
@@ -191,9 +205,10 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                             user_index,
                             |s, idx| s.enable_watchpoint(idx),
                             "enable ",
-                            OperationType::Watchpoint
+                            OperationType::Watchpoint,
                         );
                     }
+                    #[cfg(target_os = "linux")]
                     "dis" | "disable" => {
                         let arg = parse_arg!(parts, "disable");
 
@@ -203,9 +218,10 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                             user_index,
                             |s, idx| s.disable_breakpoint(idx),
                             "disable ",
-                            OperationType::Breakpoint
+                            OperationType::Breakpoint,
                         );
                     }
+                    #[cfg(target_os = "linux")]
                     "disw" | "disable-watchpoint" | "dis-watch" => {
                         let arg = parse_arg!(parts, "disable");
 
@@ -215,13 +231,14 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                             user_index,
                             |s, idx| s.disable_watchpoint(idx),
                             "disable",
-                            OperationType::Watchpoint
+                            OperationType::Watchpoint,
                         );
                     }
                     "i" | "info" => {
                         let arg = parse_arg!(parts, "info");
 
                         match arg {
+                            #[cfg(target_os = "linux")]
                             "b" | "break" | "breakpoints" => {
                                 if session.breakpoint_index_tracker.is_empty() {
                                     println!("No breakpoint found");
@@ -236,12 +253,18 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                                     }
                                 }
                             }
+                            #[cfg(target_os = "linux")]
                             "w" | "watch" | "watchpoints" => {
                                 if session.watchpoints.watchpoints_index_tracker.is_empty() {
-                                     println!("No watchpoint found");
+                                    println!("No watchpoint found");
                                     continue;
                                 }
-                                for (idx, wp) in session.watchpoints.watchpoints_index_tracker.iter().enumerate() {
+                                for (idx, wp) in session
+                                    .watchpoints
+                                    .watchpoints_index_tracker
+                                    .iter()
+                                    .enumerate()
+                                {
                                     if let Some(wp) = wp {
                                         let user_idx = idx + 1;
                                         println!("{} {}", user_idx.cyan(), wp)

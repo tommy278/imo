@@ -1,16 +1,16 @@
-use nix::sys::ptrace;
-use nix::sys::signal::{Signal, raise};
-use nix::sys::wait::{WaitStatus, waitpid};
-use nix::unistd::{ForkResult, fork};
-use rustyline::DefaultEditor;
-use owo_colors::OwoColorize;
 use crate::cli::handle_user_debugger_menu;
 use crate::display_error;
 use crate::error::DebuggerError;
-use crate::session::{DebugSession, execution::CurrentStopCmd};
+use crate::session::{execution::CurrentStopCmd, DebugSession};
 use crate::sys::linux::error::LinuxError;
 use crate::sys::linux::watchpoint::watch;
 use crate::sys::registers::RegisterViewer;
+use nix::sys::ptrace;
+use nix::sys::signal::{raise, Signal};
+use nix::sys::wait::{waitpid, WaitStatus};
+use nix::unistd::{fork, ForkResult};
+use owo_colors::OwoColorize;
+use rustyline::DefaultEditor;
 
 macro_rules! wait {
     ($child: expr) => {
@@ -42,12 +42,9 @@ pub fn debug(rl: &mut DefaultEditor, binary_path: &str) -> Result<(), DebuggerEr
             let path = std::ffi::CString::new(binary_path).map_err(|e| LinuxError::CString(e))?;
 
             let err = nix::unistd::execv(&path, &[&path]).unwrap_err();
-            
+
             eprintln!("Failed to execute process: {}", err);
             Ok(())
-
-            
-
         }
 
         ForkResult::Parent { child } => {
@@ -81,12 +78,14 @@ pub fn debug(rl: &mut DefaultEditor, binary_path: &str) -> Result<(), DebuggerEr
                     }
                     WaitStatus::Stopped(pid, sig) => {
                         if let Ok(mut regs) = ptrace::getregs(pid) {
-
                             if let Ok(accessed_register) = watch(pid) {
                                 for register in accessed_register {
                                     match session.get_changed_watchpoint_from_register(&register) {
                                         Ok(Some(result)) => println!("{}", result),
-                                        Err(e) => display_error!("Error while observing a watchpoint : {}", e),
+                                        Err(e) => display_error!(
+                                            "Error while observing a watchpoint : {}",
+                                            e
+                                        ),
                                         _ => {}
                                     }
                                 }

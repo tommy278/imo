@@ -16,7 +16,6 @@ use crate::dwarf::debug_info::{TypeCacheNode, DwarfType};
 use crate::dwarf::debug_info::{DebugVariable, ParamType};
 use crate::session::operations::OperationType;
 use crate::session::types::StackInfo;
-use crate::session::watchpoints::WatchPoints;
 use crate::sys::os::{self, syscalls};
 use crate::sys::registers::RegisterViewer;
 use crate::sys::{ProcessMemoryMap, SystemError};
@@ -33,10 +32,19 @@ use crate::{
     },
     sys::registers::VirtualRegisters,
 };
-use breakpoint::{BreakpointData, ManagedBreakpoint};
+use breakpoint::{BreakpointData};
 use operations::OperationTarget;
 use execution::CurrentStopCmd;
 use variable::DebugValue;
+
+#[cfg(target_os = "linux")]
+use crate::session::watchpoints::WatchPoints;
+
+#[cfg(target_os = "linux")]
+use breakpoint::ManagedBreakpoint;
+
+#[cfg(not(target_os = "linux"))]
+pub type ManagedBreakpoint = ();
 
 /// Cache for entire debug session
 #[derive(Debug)]
@@ -44,6 +52,7 @@ pub struct DebugSession {
     // Operations data
     pub line_index: FxHashMap<u32, Vec<OperationTarget>>,
 
+    #[cfg(target_os = "linux")]
     // Watchpoints
     pub watchpoints: WatchPoints,
 
@@ -89,6 +98,7 @@ impl DebugSession {
             process_map: ProcessMemoryMap::default(),
             base_address: 0,
             breakpoint_index_tracker: Vec::new(),
+            #[cfg(target_os = "linux")]
             watchpoints: WatchPoints::new(),
             line_index: FxHashMap::default(),
             metadata: DebuggerMetadataCache::default(),
@@ -700,9 +710,18 @@ impl DebugSession {
     /// Get the current index of the operation the user is currently on
     pub fn current_op_index(&self, type_: &OperationType) -> usize {
         // Index is one based for the user
+
+        #[cfg(target_os = "linux")]
         match type_ {
             OperationType::Breakpoint => self.breakpoint_index_tracker.len(),
             OperationType::Watchpoint => self.watchpoints.watchpoints_index_tracker.len()
         }
+
+        #[cfg(not(target_os = "linux"))]
+        match type_ {
+            OperationType::Breakpoint => self.breakpoint_index_tracker.len(),
+            _ => todo!()
+        }
+
     }
 }

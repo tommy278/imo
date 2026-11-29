@@ -1,16 +1,20 @@
-use crate::{session::{DebugSession, operations::{ManagedOperation, OperationTarget, PlatformOperation}}, sys::linux::PlatformBreakpoint};
+use crate::{session::{DebugSession, operations::{ManagedOperation, OperationTarget, PlatformOperation}}};
 use owo_colors::OwoColorize;
 use std::path::Path;
 use crate::sys::SystemError;
 use crate::utils::trim_file_path;
 use crate::session::operations::OperationResult;
 
+#[cfg(target_os = "linux")]
+use crate::sys::linux::PlatformBreakpoint;
 
+#[cfg(target_os = "linux")]
 /// A [`PlatformBreakpoint`] wrapped in a [`ManagedOperation`]
 pub type ManagedBreakpoint = ManagedOperation<PlatformBreakpoint>;
 
 /// Empty implementation, only for allowing [`PlatformBreakpoint`] to be used as 
 /// a Platform operation in [`ManagedOperation`]
+#[cfg(target_os = "linux")]
 impl PlatformOperation for PlatformBreakpoint {
 
 }
@@ -23,6 +27,8 @@ pub struct BreakpointData {
     pub enabled: bool,
 }
 
+
+#[cfg(target_os = "linux")]
 impl DebugSession {
     /// Create a specific breakpoint at a given address
     pub fn create_specific_breakpoint(&mut self, relative_address: u64) -> Result<(), SystemError> {

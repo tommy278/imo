@@ -1,19 +1,33 @@
+#[cfg(target_os = "linux")]
 use nix::unistd::Pid;
+
 use owo_colors::OwoColorize;
 use rustc_hash::FxHashMap;
 use std::path::{PathBuf};
-use crate::{dwarf::debug_info::DebugVariable, session::{DebugSession, operations::{ManagedOperation, OperationResult, OperationTarget, PlatformOperation}, variable::DebugValue}, sys::{SystemError, linux::{PlatformWatchpoint, watchpoint::{HardwareDebugRegister, WatchAccess, WatchSize}}}, utils::trim_file_path};
+use crate::{dwarf::debug_info::DebugVariable, session::{DebugSession, operations::{ManagedOperation, OperationResult, OperationTarget, PlatformOperation}, variable::DebugValue}, sys::SystemError, utils::trim_file_path};
 use crate::session::ParamType;
 
+#[cfg(target_os = "linux")]
+use crate::sys::linux::{PlatformWatchpoint, watchpoint::{HardwareDebugRegister, WatchAccess, WatchSize}};
+
+#[cfg(not(target_os = "linux"))]
+pub type WatchAccess = ();
+
+#[cfg(not(target_os = "linux"))]
+pub type WatchSize = ();
+
+#[cfg(target_os = "linux")]
 /// A [`PlatformWatchpoint`] wrapped in a [`ManagedOperation`]
 pub type ManagedWatchpoint = ManagedOperation<PlatformWatchpoint>;
 
 
 /// Empty implementation, only for allowing [`PlatformWatchpoint`] to be used as 
 /// a Platform operation in [`ManagedOperation`]
+#[cfg(target_os = "linux")]
 impl PlatformOperation for PlatformWatchpoint {}
 
 
+#[cfg(target_os = "linux")]
 #[derive(Debug)]
 /// Contains all the architecture for manipulating **watchpoint** in the session. Instead of having directly two new [`FxHashMap`]s and a [`Vec`] in the [`DebugSession`],
 /// the [`DebugSession`] only contains this structure.
@@ -28,6 +42,7 @@ pub struct WatchPoints {
     pub registers_map: FxHashMap<HardwareDebugRegister, u64>
 }
 
+#[cfg(target_os = "linux")]
 impl WatchPoints {
     /// Returns an empty [`WatchPoints`] structure. Used when initializing the [`DebugSession`].
     pub fn new() -> Self {
@@ -88,6 +103,7 @@ impl WatchPoints {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl DebugSession {
     /// Returns a [`WatchResult`] if the register corresponds to an active [`ManagedWatchpoint`]. Else, returns [`None`].
     /// \

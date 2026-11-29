@@ -1,13 +1,20 @@
 use std::{
-    io::{self, Write}, path::{PathBuf},
+    io::{self, Write},
+    path::PathBuf,
 };
 
 use owo_colors::OwoColorize;
 use rustc_hash::FxHashSet;
 
-use crate::{session::{DebugSession, operations::{self, OperationTarget, OperationType}}, sys::linux::watchpoint::WatchAccess};
+use crate::session::{
+    operations::{self, OperationTarget, OperationType},
+    DebugSession,
+};
 use crate::sys::SystemError;
 use crate::utils::trim_file_path;
+
+#[cfg(target_os = "linux")]
+use crate::sys::linux::watchpoint::WatchAccess;
 
 /// Flush so the print statement is immediately displayed on screen
 /// Used for print statement since its not flushed automcatically unlike println
@@ -21,12 +28,9 @@ pub fn handle_event_by_index<F>(
     user_index: usize,
     func: F,
     action: &str,
-    type_: OperationType
+    type_: OperationType,
 ) where
-    F: FnOnce(
-        &mut DebugSession,
-        usize,
-    ) -> Result<operations::OperationResult, SystemError>,
+    F: FnOnce(&mut DebugSession, usize) -> Result<operations::OperationResult, SystemError>,
 {
     // Index 0 never exists
     // Index starts at 1
@@ -42,7 +46,6 @@ pub fn handle_event_by_index<F>(
         display_error!("No such index");
         return;
     }
-
 
     match func(session, vec_index) {
         Ok(operations::OperationResult::Updated) => {
@@ -75,8 +78,8 @@ pub fn handle_event_by_index<F>(
     }
 }
 
+#[cfg(target_os = "linux")]
 // Breakpoints :
-
 pub fn handle_breakpoint_clearing(
     session: &mut DebugSession,
     line_number: u32,
@@ -94,6 +97,7 @@ pub fn handle_breakpoint_clearing(
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn handle_breakpoint_setting(
     session: &mut DebugSession,
     line_index: &[OperationTarget],
@@ -213,23 +217,26 @@ fn handle_break_metadata(
     );
 }
 
+#[cfg(target_os = "linux")]
 // Watchpoints :
-
 pub fn handle_watchpoint_setting(
     session: &mut DebugSession,
     var_name: &str,
     access: &str,
-    line_number: u32
+    line_number: u32,
 ) {
     let watch_access = match WatchAccess::from_str(access) {
         Some(wa) => wa,
-        None => {display_error!("Given watch access ({}) is incorrect.", access); return;}
+        None => {
+            display_error!("Given watch access ({}) is incorrect.", access);
+            return;
+        }
     };
 
     let result = session.create_watchpoint(var_name, watch_access, line_number);
 
     match result {
-        Ok(operations::OperationResult::Created { target, ..}) => {
+        Ok(operations::OperationResult::Created { target, .. }) => {
             println!(
                 "Watchpoint {} at {:#x}: variable {} at line {}",
                 session.current_op_index(&OperationType::Watchpoint).cyan(),
@@ -243,11 +250,9 @@ pub fn handle_watchpoint_setting(
         }
         Err(e) => display_error!("{}", e),
 
-        _ => unreachable!()
+        _ => unreachable!(),
     }
 }
-
-
 
 #[inline]
 pub fn display_help() {
@@ -640,6 +645,7 @@ macro_rules! get_address {
     }};
 }
 
+#[cfg(target_os = "linux")]
 #[macro_export]
 macro_rules! handle_breakpoint_with_addr {
     (create, $session: expr, $bp_addr:expr) => {
@@ -680,9 +686,9 @@ macro_rules! handle_breakpoint_with_addr {
     };
 }
 
-
-
 pub use crate::{
-    display_error, display_success, get_address, handle_breakpoint_with_addr,
-    handle_cmd, parse_arg, parse_line_arg,
+    display_error, display_success, get_address, handle_cmd, parse_arg, parse_line_arg,
 };
+
+#[cfg(target_os = "linux")]
+pub use crate::handle_breakpoint_with_addr;
