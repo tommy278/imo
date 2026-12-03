@@ -369,6 +369,22 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                                                     // No idx provided -> Print the whole array
                                                     println!("{} = {}", arg, val)
                                                 }
+                                                DebugValue::Vec(ref arr) => {
+                                                    if let Some(idx) = arr_idx {
+                                                        if idx >= arr.len() {
+                                                            display_error!("Index out of bounds");
+                                                            continue;
+                                                        }
+
+                                                        // Index into the array and print the
+                                                        // singular value
+                                                        println!("{}[{}] = {}", arg, idx, arr[idx]);
+                                                        continue;
+                                                    }
+
+                                                    // No idx provided -> Print the whole array
+                                                    println!("{} = {}", arg, val)
+                                                }
                                                 _ => println!("{} = {}", arg, val),
                                             }
                                         } else {
