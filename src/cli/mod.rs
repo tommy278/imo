@@ -1,7 +1,7 @@
 pub mod utils;
 
 use crate::dwarf::debug_info::ParamType;
-use crate::session::{variable::DebugValue, DebugSession};
+use crate::session::DebugSession;
 use owo_colors::OwoColorize;
 use rustyline::error::ReadlineError;
 use rustyline::{DefaultEditor, Result};
@@ -332,17 +332,11 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         }
                     }
                     "p" | "print" => {
+                        // TODO: remove clone
+                        let lex = crate::eval::lexer::Lexer::new(parts.clone());
+                        println!("{:?}", lex);
+
                         let mut arg = parse_arg!(parts, "print");
-
-                        let mut arr_idx: Option<usize> = None;
-                        // Split cmd in p arr[10] to
-                        // p arr  10]
-                        if let Some((var_name, raw_idx)) = arg.split_once("[") {
-                            arg = var_name;
-
-                            // Strip trailing ']' and parse as a num
-                            arr_idx = raw_idx[..raw_idx.len() - 1].parse::<usize>().ok();
-                        }
 
                         let scope_result = session.find_specified_param(ParamType::All);
                         match scope_result {
@@ -352,41 +346,7 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                                 match param_result {
                                     Ok(param) => {
                                         if let Some(val) = param {
-                                            match val {
-                                                DebugValue::Array(ref arr) => {
-                                                    if let Some(idx) = arr_idx {
-                                                        if idx >= arr.len() {
-                                                            display_error!("Index out of bounds");
-                                                            continue;
-                                                        }
-
-                                                        // Index into the array and print the
-                                                        // singular value
-                                                        println!("{}[{}] = {}", arg, idx, arr[idx]);
-                                                        continue;
-                                                    }
-
-                                                    // No idx provided -> Print the whole array
-                                                    println!("{} = {}", arg, val)
-                                                }
-                                                DebugValue::Vec(ref arr) => {
-                                                    if let Some(idx) = arr_idx {
-                                                        if idx >= arr.len() {
-                                                            display_error!("Index out of bounds");
-                                                            continue;
-                                                        }
-
-                                                        // Index into the array and print the
-                                                        // singular value
-                                                        println!("{}[{}] = {}", arg, idx, arr[idx]);
-                                                        continue;
-                                                    }
-
-                                                    // No idx provided -> Print the whole array
-                                                    println!("{} = {}", arg, val)
-                                                }
-                                                _ => println!("{} = {}", arg, val),
-                                            }
+                                            println!("{} = {}", arg, val);
                                         } else {
                                             display_error!(
                                                 "Var '{}' not in scope at current breakpoint",
