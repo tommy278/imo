@@ -1,4 +1,5 @@
 use crate::eval::lexer::{Lexer, Token};
+use crate::eval::{BinaryConverter, UnaryConverter};
 
 #[derive(Debug, Copy, Clone)]
 pub enum UnaryOperator {
@@ -8,11 +9,38 @@ pub enum UnaryOperator {
     Pos,   // +
 }
 
+impl<'a> UnaryConverter for Token<'_> {
+    fn unary_convert(&self) -> UnaryOperator {
+        match self {
+            Token::Plus => UnaryOperator::Pos,
+            Token::Ampersand => UnaryOperator::Ref,
+            Token::Minus => UnaryOperator::Neg,
+            Token::Star => UnaryOperator::Deref,
+            // TODO: Should be error
+            _ => unreachable!(),
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone)]
 pub enum BinaryOperator {
     Mul, // *
     Add, // +
     Sub, // -
+    Div, // /
+}
+
+impl<'a> BinaryConverter for Token<'_> {
+    fn binary_convert(&self) -> BinaryOperator {
+        match self {
+            Token::Plus => BinaryOperator::Add,
+            Token::Star => BinaryOperator::Mul,
+            Token::Minus => BinaryOperator::Sub,
+            Token::Slash => BinaryOperator::Div,
+            // TODO: should be error
+            _ => unreachable!(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -43,54 +71,95 @@ pub struct AST<'a> {
 impl<'a> AST<'a> {
     pub fn parse(tokens: &mut Lexer<'a>) -> Self {
         let mut ast_nodes: Vec<Node<'a>> = Vec::new();
-        ast_nodes.push(Self::parse_expr(tokens));
+        while !tokens.eof() {
+            let node = Self::parse_expr(tokens);
+            println!("{:?}", node);
+            ast_nodes.push(node.unwrap());
+        }
+        println!("{:?}", ast_nodes.len());
         Self { nodes: ast_nodes }
     }
 
-    fn parse_expr(tokens: &mut Lexer<'a>) -> Node<'a> {
-        let lhs = AST::parse_factor(tokens);
-        let mut node;
+    fn parse_expr(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        let mut lhs = AST::parse_term(tokens)?;
 
-        match tokens.next() {
-            Token::Plus => {
-                let rhs = AST::parse_factor(tokens);
-                node = Node::BinaryExpr {
-                    op: BinaryOperator::Add,
+        // Allowed to consume token immediately
+        let op = tokens.next();
+        match op {
+            Token::Plus | Token::Minus => {
+                let rhs = AST::parse_term(tokens)?;
+                lhs = Node::BinaryExpr {
+                    op: op.binary_convert(),
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
                 };
             }
-            Token::Minus => {
-                let rhs = AST::parse_factor(tokens);
-                node = Node::BinaryExpr {
-                    op: BinaryOperator::Sub,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                };
-            }
-            _ => todo!(),
+            _ => {}
         }
 
-        node
+        Ok(lhs)
     }
 
-    // pub fn parse_term() -> Node<'a> {
-    //     todo!()
-    // }
+    fn parse_term(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        let mut lhs = AST::parse_unary(tokens)?;
 
-    fn parse_factor(tokens: &mut Lexer<'a>) -> Node<'a> {
+        // View token without consuming
+        let op = tokens.peek();
+
+        match op {
+            Token::Star | Token::Slash => {
+                // Consume token and drop reference
+                let op = tokens.next();
+
+                let rhs = AST::parse_term(tokens)?;
+                lhs = Node::BinaryExpr {
+                    op: op.binary_convert(),
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                };
+            }
+            _ => {}
+        }
+
+        Ok(lhs)
+    }
+
+    fn parse_unary(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        match tokens.peek() {
+            Token::Plus | Token::Minus | Token::Ampersand | Token::Star => {
+                // Consume token
+                let token = tokens.next();
+
+                let expr = AST::parse_factor(tokens)?;
+                Ok(Node::UnaryExpr {
+                    op: token.unary_convert(),
+                    child: Box::new(expr),
+                })
+            }
+            _ => AST::parse_factor(tokens),
+        }
+    }
+    fn parse_factor(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
         match tokens.next() {
             Token::LParen => {
-                let val = AST::parse_expr(tokens);
+                let val = AST::parse_expr(tokens)?;
                 // Consume right paren
                 tokens.next();
 
-                return val;
+                Ok(val)
             }
-            Token::Literal(lit) => {
-                return Node::Literal(lit);
-            }
-            _ => unreachable!(),
+            Token::Literal(lit) => Ok(Node::Literal(lit)),
+            _ => Err(ASTError::UnsupportedToken),
         }
     }
+}
+
+use thiserror::Error;
+#[derive(Debug, Error)]
+pub enum ASTError {
+    #[error("Input token not recognized")]
+    UnsupportedToken,
+
+    #[error("Syntax not supported")]
+    SyntaxError,
 }

@@ -9,6 +9,7 @@ pub enum Token<'a> {
     Star,      // *
     Plus,      // +
     Minus,     // -
+    Slash,     // /
 
     LBracket, // [
     RBracket, // ]
@@ -31,6 +32,7 @@ impl<'a> Token<'a> {
             '-' => Some(Token::Minus),
             '*' => Some(Token::Star),
             '&' => Some(Token::Ampersand),
+            '/' => Some(Token::Slash),
             _ => None,
         }
     }
@@ -108,5 +110,13 @@ impl<'a> Lexer<'a> {
     /// Get the next token in the list
     pub fn next(&mut self) -> Token<'a> {
         self.tokens.pop().unwrap_or(Token::EOF)
+    }
+
+    pub fn peek(&self) -> &Token<'a> {
+        self.tokens.last().unwrap_or(&Token::EOF)
+    }
+
+    pub fn eof(&self) -> bool {
+        matches!(self.peek(), &Token::EOF)
     }
 }
