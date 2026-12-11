@@ -4,7 +4,12 @@ use std::str::SplitWhitespace;
 pub enum Token<'a> {
     Literal(&'a str),
 
-    Dot,      // .
+    Dot,       // .
+    Ampersand, // &
+    Star,      // *
+    Plus,      // +
+    Minus,     // -
+
     LBracket, // [
     RBracket, // ]
     LParen,   // (
@@ -14,17 +19,23 @@ pub enum Token<'a> {
 }
 
 impl<'a> Token<'a> {
+    /// Create token from known single char inputs
     fn from_char(token: char) -> Option<Token<'a>> {
         match token {
             '.' => Some(Token::Dot),
             '[' => Some(Token::LBracket),
             ']' => Some(Token::RBracket),
-            '(' => Some(Token::RParen),
-            ')' => Some(Token::LParen),
+            '(' => Some(Token::LParen),
+            ')' => Some(Token::RParen),
+            '+' => Some(Token::Plus),
+            '-' => Some(Token::Minus),
+            '*' => Some(Token::Star),
+            '&' => Some(Token::Ampersand),
             _ => None,
         }
     }
 
+    /// Create a literal token from any arbitrary string
     fn from_str(token: &'a str) -> Token<'a> {
         Token::Literal(token)
     }
@@ -88,6 +99,14 @@ impl<'a> Lexer<'a> {
 
         tokens.push(Token::EOF);
 
+        // Transfrom list into a stack
+        tokens.reverse();
+
         Self { tokens }
+    }
+
+    /// Get the next token in the list
+    pub fn next(&mut self) -> Token<'a> {
+        self.tokens.pop().unwrap_or(Token::EOF)
     }
 }
