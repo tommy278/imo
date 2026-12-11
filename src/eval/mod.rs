@@ -3,9 +3,20 @@ pub mod error;
 pub mod lexer;
 
 pub trait UnaryConverter {
-    fn unary_convert(&self) -> ast::UnaryOperator;
+    type Error;
+    fn unary_convert(&self) -> Result<ast::UnaryOperator, Self::Error>;
 }
 
 pub trait BinaryConverter {
-    fn binary_convert(&self) -> ast::BinaryOperator;
+    type Error;
+    fn binary_convert(&self) -> Result<ast::BinaryOperator, Self::Error>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TokenConversionError {
+    #[error("Could not convert token into valid unary operator")]
+    UnaryConversionFailure,
+
+    #[error("Could not convert token into valid binary operator")]
+    BinaryConversionFailure,
 }
