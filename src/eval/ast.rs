@@ -55,9 +55,19 @@ pub enum Node<'a> {
         lhs: Box<Node<'a>>,
         rhs: Box<Node<'a>>,
     },
+    StructFieldExpr {
+        target: Box<Node<'a>>,
+        field: Box<Node<'a>>,
+    },
+    ArrayIndexExpr {
+        target: Box<Node<'a>>,
+        index: Box<Node<'a>>,
+    },
 }
 
 impl<'a> Node<'a> {
+    /// Return a mutable reference to child on UnaryExpr variant
+    /// SAFETY: Only valid on UnaryExpr variant
     pub fn child(&mut self) -> &mut Box<Node<'a>> {
         match self {
             Node::UnaryExpr { child, .. } => {
@@ -82,7 +92,6 @@ pub struct AST<'a> {
 impl<'a> AST<'a> {
     pub fn parse(tokens: &mut Lexer<'a>) -> Result<Self, ASTError> {
         let mut stmt: Node<'a> = Self::parse_expr(tokens)?;
-        println!("{:?}", stmt);
         Ok(Self { stmt })
     }
 
@@ -91,10 +100,12 @@ impl<'a> AST<'a> {
         let mut lhs = AST::parse_term(tokens)?;
 
         loop {
-            // Allowed to consume token immediately
-            let op = tokens.next();
+            let op = tokens.peek();
             match op {
                 Token::Plus | Token::Minus => {
+                    // Consume token and drop reference
+                    let op = tokens.next();
+
                     let rhs = AST::parse_term(tokens)?;
                     lhs = Node::BinaryExpr {
                         op: op.binary_convert()?,
@@ -154,7 +165,7 @@ impl<'a> AST<'a> {
             }
         } else {
             // Skip unary parsing if no unary op available
-            return AST::parse_factor(tokens);
+            return AST::parse_postfix(tokens);
         };
 
         // Pointer to the child of a unary expression
@@ -175,9 +186,46 @@ impl<'a> AST<'a> {
             child_ptr = child_ptr.child();
         }
 
-        *child_ptr = Box::new(AST::parse_factor(tokens)?);
+        // After all unary expressions, get the expression being operated on
+        *child_ptr = Box::new(AST::parse_postfix(tokens)?);
 
         Ok(node)
+    }
+
+    fn parse_postfix(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        let mut target = AST::parse_factor(tokens)?;
+
+        loop {
+            let op = tokens.peek();
+            match op {
+                Token::Dot => {
+                    // Consume . token
+                    let _ = tokens.next();
+
+                    let field = AST::parse_factor(tokens)?;
+                    target = Node::StructFieldExpr {
+                        target: Box::new(target),
+                        field: Box::new(field),
+                    };
+                }
+                Token::LBracket => {
+                    // Consume [ token
+                    let _ = tokens.next();
+
+                    let index = AST::parse_factor(tokens)?;
+                    target = Node::ArrayIndexExpr {
+                        target: Box::new(target),
+                        index: Box::new(index),
+                    };
+
+                    // Consume ] token
+                    let _ = tokens.next();
+                }
+                _ => break,
+            }
+        }
+
+        Ok(target)
     }
 
     /// Base case: parse literal expressions
