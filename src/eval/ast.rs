@@ -240,7 +240,7 @@ impl<'a> AST<'a> {
                 Ok(val)
             }
             Token::Literal(lit) => Ok(Node::Literal(lit)),
-            _ => Err(ASTError::UnsupportedToken),
+            _ => Err(ASTError::SyntaxError),
         }
     }
 }
@@ -248,9 +248,6 @@ impl<'a> AST<'a> {
 use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum ASTError {
-    #[error("Input token not recognized")]
-    UnsupportedToken,
-
     #[error("Failed to convert token")]
     TokenFailure(#[from] TokenConversionError),
 

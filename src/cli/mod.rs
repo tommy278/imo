@@ -335,7 +335,7 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         // TODO: remove clone
                         let mut lex = crate::eval::lexer::Lexer::new(parts.clone());
                         println!("{:?}", lex);
-                        let ast = crate::eval::ast::AST::parse(&mut lex).unwrap();
+                        let ast = crate::eval::ast::AST::parse(&mut lex);
                         println!("{:?}", ast);
 
                         let mut arg = parse_arg!(parts, "print");
