@@ -33,6 +33,11 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
 
                 let mut parts = line.split_whitespace();
 
+                let mut lex = crate::eval::lexer::Lexer::new(parts.clone());
+                println!("{:?}", lex);
+                let ast = crate::eval::ast::AST::parse(&mut lex);
+                println!("{:?}", ast);
+
                 let Some(part) = parts.next() else {
                     continue;
                 };
@@ -332,12 +337,6 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                         }
                     }
                     "p" | "print" => {
-                        // TODO: remove clone
-                        let mut lex = crate::eval::lexer::Lexer::new(parts.clone());
-                        println!("{:?}", lex);
-                        let ast = crate::eval::ast::AST::parse(&mut lex);
-                        println!("{:?}", ast);
-
                         let mut arg = parse_arg!(parts, "print");
 
                         let scope_result = session.find_specified_param(ParamType::All);
