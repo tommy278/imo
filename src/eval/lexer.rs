@@ -12,7 +12,6 @@ pub enum Token<'a> {
     Print,
 
     // Navigation
-    Run,
     Continue,
     SingleStep,
     StepInto,
@@ -54,6 +53,7 @@ pub enum Token<'a> {
     // <===========>
     // Session
     // <===========>
+    Run,
     Quit,
 
     EOF, // End of input

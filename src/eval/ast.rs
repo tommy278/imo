@@ -65,6 +65,14 @@ pub enum Node<'a> {
     },
 }
 
+#[derive(Debug, Clone)]
+pub enum Stmt<'a> {
+    Print(Node<'a>),
+    Continue,
+    Run,
+    Quit,
+}
+
 impl<'a> Node<'a> {
     /// Return a mutable reference to child on UnaryExpr variant
     /// SAFETY: Only valid on UnaryExpr variant
@@ -86,12 +94,22 @@ impl<'a> Default for Node<'a> {
 
 #[derive(Debug)]
 pub struct AST<'a> {
-    pub stmt: Node<'a>,
+    pub stmt: Stmt<'a>,
 }
 
 impl<'a> AST<'a> {
     pub fn parse(tokens: &mut Lexer<'a>) -> Result<Self, ASTError> {
-        let mut stmt: Node<'a> = Self::parse_expr(tokens)?;
+        let stmt = match tokens.next() {
+            Token::Print => {
+                let expr = AST::parse_expr(tokens)?;
+                Stmt::Print(expr)
+            }
+            Token::Continue => Stmt::Continue,
+            Token::Run => Stmt::Run,
+            Token::Quit => Stmt::Quit,
+            other => panic!("{:?} + {:?}", other, tokens),
+        };
+
         Ok(Self { stmt })
     }
 
