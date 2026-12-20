@@ -74,11 +74,6 @@ impl DebugSession {
         Ok(())
     }
 
-    /// Get absolute address ( the sum of base address and absolute address )
-    pub fn get_absolute_address(&self, relative_address: u64) -> u64 {
-        self.base_address + relative_address
-    }
-
     /// Get breakpoint target (file name and relative address ) from line number and file name
     pub fn get_specific_breakpoint_target(
         &self,
@@ -169,22 +164,40 @@ impl DebugSession {
         Ok(OperationResult::NotFound)
     }
 
-    /// Create breakpoint(s) at a file on a given line number
-    /// Returns the number of breakpoint targets that were found on the given line alongside the address/first target if multiple addresses exist
+    /// Create breakpoint with line number and optional file
     pub fn create_breakpoint(
         &mut self,
         line_number: u32,
-        file: &Path,
+        file: Option<&Path>,
     ) -> Result<OperationResult, SystemError> {
-        let Some(line_index) = self.get_operation_target(line_number) else {
+        // Target does not exist for provided line number
+        let Some(mut line_index) = self.get_operation_target(line_number) else {
             return Ok(OperationResult::NotFound);
         };
 
-        let line_index: Vec<OperationTarget> = line_index
-            .into_iter()
-            .filter(|bp| *bp.file == *file)
-            .collect();
+        // If file was provided, filter found line_index
+        if let Some(file) = file {
+            line_index.retain(|f| *f.file == file)
+        }
 
+        if line_index.is_empty() {
+            return Ok(OperationResult::NotFound);
+        }
+        
+        // Check if all files are unique
+        let default = &line_index[0];
+        for target in line_index.iter() {
+            if target.file != default.file {
+                return Ok(OperationResult::AmbiguousTarget { targets: line_index });
+            }
+        }
+
+        // If all are the exact same, insert the breakpoints
+        self.insert_breakpoint(&line_index, line_number)
+    }
+
+    /// Insert the breakpoints into the program and update session
+    pub fn insert_breakpoint(&mut self, line_index: &[OperationTarget], line_number: u32) -> Result<OperationResult, SystemError> {
         let mut bp_for_line = 0;
         for bp in line_index.iter() {
             self.create_specific_breakpoint(bp.address)?;
@@ -193,9 +206,9 @@ impl DebugSession {
 
         self.breakpoint_index_tracker
             .push(Some(BreakpointData::from_target(
-                line_index.clone(),
+                line_index.to_vec(),
                 line_number,
-                file,
+                &line_index[0].file,
             )));
 
         Ok(OperationResult::Created {

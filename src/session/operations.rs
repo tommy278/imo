@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::session::{DebugSession, breakpoint::BreakpointData, watchpoints::WatchpointData};
+use crate::session::{breakpoint::BreakpointData, watchpoints::WatchpointData, DebugSession};
 
 /// Empty trait, only for keeping linearity in the architecture (so that a `Foo` structure can't be used, by default, in a [`ManagedOperation<T>`])
 /// \
@@ -34,17 +34,27 @@ pub struct ManagedOperation<T: PlatformOperation> {
 impl<T: PlatformOperation> ManagedOperation<T> {
     /// Returns a [`ManagedOperation`] from a [`PlatformOperation`]
     pub fn new(operation: T) -> Self {
-        Self { operation, ref_count: 1 }
+        Self {
+            operation,
+            ref_count: 1,
+        }
     }
 }
 
 #[derive(Debug)]
 /// An enum for the results of any [`PlatformOperation`], such as a **platform watchpoint** or a **platform breakpoint**.
 pub enum OperationResult {
+    // Creation & Deletion
     Created { count: u8, target: OperationTarget },
+
+    // Breakpoint not created due to multiple matches
+    // Needs filtering and manual insertion by caller once ready
+    AmbiguousTarget { targets: Vec<OperationTarget> },
+    NotFound,
+
+    // Enabling & Disabling
     Updated,
     AlreadyInState,
-    NotFound,
 }
 
 #[derive(Debug)]
@@ -52,7 +62,6 @@ pub enum OperationData {
     Watchpoint(WatchpointData),
     Breakpoint(BreakpointData),
 }
-
 
 #[derive(Debug)]
 pub enum OperationType {

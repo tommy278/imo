@@ -707,6 +707,11 @@ impl DebugSession {
         self.metadata.get_func_low_pc(name)
     }
 
+    /// Get absolute address ( the sum of base address and absolute address )
+    pub fn get_absolute_address(&self, relative_address: u64) -> u64 {
+        self.base_address + relative_address
+    }
+
     /// Get the current index of the operation the user is currently on
     pub fn current_op_index(&self, type_: &OperationType) -> usize {
         // Index is one based for the user

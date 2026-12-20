@@ -97,99 +97,99 @@ pub fn handle_breakpoint_clearing(
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn handle_breakpoint_setting(
-    session: &mut DebugSession,
-    line_index: &[OperationTarget],
-    line_number: u32,
-) {
-    if line_index.is_empty() {
-        display_error!("Cannot set breakpoint at target");
-        return;
-    }
-
-    let unique_files: FxHashSet<&PathBuf> = line_index
-        .iter()
-        .map(|bp| bp.file.as_ref())
-        .filter(|file| {
-            let path = file.to_string_lossy();
-            !path.contains("/rustc/") && !path.contains("/rust/deps")
-        })
-        .collect();
-
-    if unique_files.is_empty() {
-        display_error!("Cannot set breakpoint at target");
-        return;
-    }
-
-    // All addresses belong to the same file
-    if unique_files.len() == 1 {
-        // Safe unwrap since there is one element in the set
-        // Since there is only one file extract it and it is the target file
-        let target_file = unique_files.into_iter().next().unwrap();
-
-        let result = session.create_breakpoint(line_number, target_file);
-
-        match result {
-            Ok(operations::OperationResult::Created { count, target }) => {
-                handle_break_metadata(session, count, target, line_number);
-                return;
-            }
-            Ok(operations::OperationResult::NotFound) => {
-                display_error!("Could not find breakpoint")
-            }
-            Err(e) => display_error!("{}", e),
-            _ => unreachable!(),
-        }
-
-        return;
-    }
-
-    // All addresses are not the same file
-    // The user has to specifically pick the file they want
-    let file_choices: Vec<&PathBuf> = unique_files.into_iter().collect();
-
-    println!("Ambigous line number");
-    for (idx, file) in file_choices.iter().enumerate() {
-        println!("[{}] {}", idx, file.display());
-    }
-    print!("Please choose a file: ");
-    flush_output();
-
-    // Listen for user's choice for path
-    let mut buffer = String::new();
-
-    // Record user's choice in index
-    let index: usize = loop {
-        buffer.clear();
-        io::stdin()
-            .read_line(&mut buffer)
-            .expect("Could not read input");
-
-        if let Ok(idx) = buffer.trim().parse::<usize>() {
-            if idx >= file_choices.len() {
-                display_error!("{} is not a valid option", idx);
-                continue;
-            }
-
-            break idx;
-        }
-    };
-
-    let chosen_file = file_choices[index];
-
-    let result = session.create_breakpoint(line_number, chosen_file);
-    match result {
-        Ok(operations::OperationResult::Created { count, target }) => {
-            handle_break_metadata(session, count, target, line_number);
-        }
-        Ok(operations::OperationResult::NotFound) => {
-            display_error!("Could not find breakpoint")
-        }
-        Err(e) => display_error!("{}", e),
-        _ => unreachable!(),
-    }
-}
+// #[cfg(target_os = "linux")]
+// pub fn handle_breakpoint_setting(
+//     session: &mut DebugSession,
+//     line_index: &[OperationTarget],
+//     line_number: u32,
+// ) {
+//     if line_index.is_empty() {
+//         display_error!("Cannot set breakpoint at target");
+//         return;
+//     }
+//
+//     let unique_files: FxHashSet<&PathBuf> = line_index
+//         .iter()
+//         .map(|bp| bp.file.as_ref())
+//         .filter(|file| {
+//             let path = file.to_string_lossy();
+//             !path.contains("/rustc/") && !path.contains("/rust/deps")
+//         })
+//         .collect();
+//
+//     if unique_files.is_empty() {
+//         display_error!("Cannot set breakpoint at target");
+//         return;
+//     }
+//
+//     // All addresses belong to the same file
+//     if unique_files.len() == 1 {
+//         // Safe unwrap since there is one element in the set
+//         // Since there is only one file extract it and it is the target file
+//         let target_file = unique_files.into_iter().next().unwrap();
+//
+//         let result = session.create_breakpoint(line_number, target_file);
+//
+//         match result {
+//             Ok(operations::OperationResult::Created { count, target }) => {
+//                 handle_break_metadata(session, count, target, line_number);
+//                 return;
+//             }
+//             Ok(operations::OperationResult::NotFound) => {
+//                 display_error!("Could not find breakpoint")
+//             }
+//             Err(e) => display_error!("{}", e),
+//             _ => unreachable!(),
+//         }
+//
+//         return;
+//     }
+//
+//     // All addresses are not the same file
+//     // The user has to specifically pick the file they want
+//     let file_choices: Vec<&PathBuf> = unique_files.into_iter().collect();
+//
+//     println!("Ambigous line number");
+//     for (idx, file) in file_choices.iter().enumerate() {
+//         println!("[{}] {}", idx, file.display());
+//     }
+//     print!("Please choose a file: ");
+//     flush_output();
+//
+//     // Listen for user's choice for path
+//     let mut buffer = String::new();
+//
+//     // Record user's choice in index
+//     let index: usize = loop {
+//         buffer.clear();
+//         io::stdin()
+//             .read_line(&mut buffer)
+//             .expect("Could not read input");
+//
+//         if let Ok(idx) = buffer.trim().parse::<usize>() {
+//             if idx >= file_choices.len() {
+//                 display_error!("{} is not a valid option", idx);
+//                 continue;
+//             }
+//
+//             break idx;
+//         }
+//     };
+//
+//     let chosen_file = file_choices[index];
+//
+//     let result = session.create_breakpoint(line_number, chosen_file);
+//     match result {
+//         Ok(operations::OperationResult::Created { count, target }) => {
+//             handle_break_metadata(session, count, target, line_number);
+//         }
+//         Ok(operations::OperationResult::NotFound) => {
+//             display_error!("Could not find breakpoint")
+//         }
+//         Err(e) => display_error!("{}", e),
+//         _ => unreachable!(),
+//     }
+// }
 
 /// Create breakpoints and give user the data regarding them
 fn handle_break_metadata(
