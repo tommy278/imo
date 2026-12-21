@@ -54,7 +54,6 @@ impl DebugSession {
     /// Clear breakpoint at specfic breakpoint address
     pub fn clear_specific_breakpoint(&mut self, relative_address: u64) -> Result<(), SystemError> {
         let absolute_address = self.get_absolute_address(relative_address);
-        let mut should_remove = false;
 
         // If breakpoint doesnt exist, simply ignore it
         if let Some(managed_breakpoint) = self.active_breakpoints.get_mut(&absolute_address) {
@@ -63,12 +62,8 @@ impl DebugSession {
                 managed_breakpoint.ref_count -= 1;
             } else {
                 managed_breakpoint.operation.disable(self.pid)?;
-                should_remove = true;
+                self.active_breakpoints.remove(&absolute_address);
             }
-        }
-
-        if should_remove {
-            self.active_breakpoints.remove(&absolute_address);
         }
 
         Ok(())
@@ -164,8 +159,32 @@ impl DebugSession {
         Ok(OperationResult::NotFound)
     }
 
+    /// Create breakpoint with address
+    pub fn create_breakpoint_with_addr(&mut self, address: u64) -> Result<OperationResult, SystemError> {
+        // Create breakpoint within session
+        self.create_specific_breakpoint(address)?;
+
+        // TODO: Specify the type of not found eg. Location not found
+        let Some(location) = self.get_location_with_address(address) else {
+            return Ok(OperationResult::NotFound);
+        };
+
+        let Some(path) = self.interner.get_str(location.file) else {
+            return Ok(OperationResult::NotFound);
+        };
+
+        let bp_target = OperationTarget {
+            file: Box::new(path.into()),
+            address
+        };
+
+        let line_index = vec![bp_target];
+
+        self.insert_breakpoint(&line_index, location.line)
+    }
+
     /// Create breakpoint with line number and optional file
-    pub fn create_breakpoint(
+    pub fn create_breakpoint_with_location(
         &mut self,
         line_number: u32,
         file: Option<&Path>,
@@ -198,7 +217,7 @@ impl DebugSession {
 
     /// Insert the breakpoints into the program and update session
     pub fn insert_breakpoint(&mut self, line_index: &[OperationTarget], line_number: u32) -> Result<OperationResult, SystemError> {
-        let mut bp_for_line = 0;
+        let mut bp_for_line: u8 = 0;
         for bp in line_index.iter() {
             self.create_specific_breakpoint(bp.address)?;
             bp_for_line += 1;
@@ -212,7 +231,7 @@ impl DebugSession {
             )));
 
         Ok(OperationResult::Created {
-            count: bp_for_line as u8,
+            count: bp_for_line,
             target: line_index[0].clone(),
         })
     }
