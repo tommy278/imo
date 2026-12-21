@@ -43,7 +43,8 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
 
                 match eval {
                     Ok(EvaluateResult::Quit) => break Ok(()),
-                    _ => return Ok(()),
+                    Ok(EvaluateResult::Run) => break Ok(()),
+                    _ => {}
                 }
             }
             _ => unimplemented!(),

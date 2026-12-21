@@ -25,27 +25,32 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             condition,
         } => {
             println!("LOC: {:?} and EXPR: {:?}", location, condition);
-            todo!()
+
+            // Placeholder
+            Ok(EvaluateResult::Continue)
         }
         Stmt::Run => {
             if session.is_idle() {
                 session.toggle_running();
                 session.continue_session().unwrap();
             }
+
+            Ok(EvaluateResult::Run)
         }
         Stmt::Continue => {
             if !session.is_idle() {
                 session.continue_session().unwrap();
             }
+
+            Ok(EvaluateResult::Continue)
         }
         Stmt::Quit => {
-            return Ok(EvaluateResult::Quit);
-        }
-    }
+            session.kill_session().unwrap();
 
-    Ok(EvaluateResult::Print(DebugValue::Err(
-        "Not implemented yet".to_string(),
-    )))
+            Ok(EvaluateResult::Quit)
+        }
+        _ => todo!(),
+    }
 }
 
 pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
