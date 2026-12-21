@@ -45,16 +45,21 @@ pub enum Token<'a> {
     // <===========>
     // Delimeters
     // <===========>
-    LBracket, // [
-    RBracket, // ]
-    LParen,   // (
-    RParen,   // )
+    LBracket,      // [
+    RBracket,      // ]
+    LParen,        // (
+    RParen,        // )
+    LAngleBracket, // <
+    RAngleBracket, // >
 
     // <===========>
     // Session
     // <===========>
     Run,
     Quit,
+
+    // Misc
+    If,
 
     EOF, // End of input
 }
@@ -73,6 +78,8 @@ impl<'a> Token<'a> {
             '*' => Some(Token::Star),
             '&' => Some(Token::Ampersand),
             '/' => Some(Token::Slash),
+            '<' => Some(Token::LAngleBracket),
+            '>' => Some(Token::RAngleBracket),
             _ => None,
         }
     }
@@ -102,7 +109,10 @@ impl<'a> Token<'a> {
                 _ => Token::Literal(token),
             }
         } else {
-            Token::Literal(token)
+            match token {
+                "if" => Token::If,
+                _ => Token::Literal(token),
+            }
         }
     }
 }

@@ -24,10 +24,12 @@ impl<'a> UnaryConverter for Token<'_> {
 
 #[derive(Debug, Copy, Clone)]
 pub enum BinaryOperator {
-    Mul, // *
-    Add, // +
-    Sub, // -
-    Div, // /
+    Mul,     // *
+    Add,     // +
+    Sub,     // -
+    Div,     // /
+    Greater, // >
+    Lesser,  // <
 }
 
 impl<'a> BinaryConverter for Token<'_> {
@@ -38,6 +40,8 @@ impl<'a> BinaryConverter for Token<'_> {
             Token::Star => Ok(BinaryOperator::Mul),
             Token::Minus => Ok(BinaryOperator::Sub),
             Token::Slash => Ok(BinaryOperator::Div),
+            Token::LAngleBracket => Ok(BinaryOperator::Lesser),
+            Token::RAngleBracket => Ok(BinaryOperator::Greater),
             _ => Err(TokenConversionError::BinaryConversionFailure),
         }
     }
@@ -67,7 +71,14 @@ pub enum Node<'a> {
 
 #[derive(Debug, Clone)]
 pub enum Stmt<'a> {
-    Print(Node<'a>),
+    Print {
+        variable: Node<'a>,
+        condition: Option<Node<'a>>,
+    },
+    Break {
+        location: Node<'a>,
+        condition: Option<Node<'a>>,
+    },
     Continue,
     Run,
     Quit,
@@ -101,8 +112,34 @@ impl<'a> AST<'a> {
     pub fn parse(tokens: &mut Lexer<'a>) -> Result<Self, ASTError> {
         let stmt = match tokens.next() {
             Token::Print => {
-                let expr = AST::parse_expr(tokens)?;
-                Stmt::Print(expr)
+                let variable = AST::parse_expr(tokens)?;
+                let mut condition = None;
+
+                if matches!(tokens.peek(), Token::If) {
+                    // Consume If token
+                    let _ = tokens.next();
+                    condition = Some(AST::parse_expr(tokens)?);
+                }
+
+                Stmt::Print {
+                    variable,
+                    condition,
+                }
+            }
+            Token::Break => {
+                let location = AST::parse_expr(tokens)?;
+                let mut condition = None;
+
+                if matches!(tokens.peek(), Token::If) {
+                    // Consume If token
+                    let _ = tokens.next();
+                    condition = Some(AST::parse_expr(tokens)?);
+                }
+
+                Stmt::Break {
+                    location,
+                    condition,
+                }
             }
             Token::Continue => Stmt::Continue,
             Token::Run => Stmt::Run,
@@ -113,8 +150,38 @@ impl<'a> AST<'a> {
         Ok(Self { stmt })
     }
 
-    /// Parse expressions with addition and subtraction
+    /// Entry for parsing expressions
     fn parse_expr(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        AST::parse_comparision(tokens)
+    }
+
+    /// Parse expressions with comparisons eg. x > y
+    fn parse_comparision(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        let mut lhs = AST::parse_additive(tokens)?;
+
+        loop {
+            let op = tokens.peek();
+            match op {
+                Token::LAngleBracket | Token::RAngleBracket => {
+                    // Consume token and drop reference
+                    let op = tokens.next();
+
+                    let rhs = AST::parse_additive(tokens)?;
+                    lhs = Node::BinaryExpr {
+                        op: op.binary_convert()?,
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                    };
+                }
+                _ => break,
+            }
+        }
+
+        Ok(lhs)
+    }
+
+    /// Parse expressions with addition and subtraction
+    fn parse_additive(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
         let mut lhs = AST::parse_term(tokens)?;
 
         loop {
@@ -249,7 +316,8 @@ impl<'a> AST<'a> {
     /// Base case: parse literal expressions
     /// Also parses parens by starting another recursive call to resolve the inner
     fn parse_factor(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
-        match tokens.next() {
+        let op = tokens.next();
+        match op {
             Token::LParen => {
                 let val = AST::parse_expr(tokens)?;
                 // Consume right paren

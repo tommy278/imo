@@ -12,10 +12,20 @@ pub enum EvaluateResult {
 
 pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateResult, EvalError> {
     match &ast.stmt {
-        Stmt::Print(node) => {
-            let res = eval_expr(session, node).unwrap();
+        Stmt::Print {
+            variable,
+            condition,
+        } => {
+            let res = eval_expr(session, variable).unwrap();
             println!("{:?}", res);
             return Ok(EvaluateResult::Print(res));
+        }
+        Stmt::Break {
+            location,
+            condition,
+        } => {
+            println!("LOC: {:?} and EXPR: {:?}", location, condition);
+            todo!()
         }
         Stmt::Run => {
             if session.is_idle() {

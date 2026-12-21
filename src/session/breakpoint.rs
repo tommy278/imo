@@ -267,6 +267,7 @@ impl DebugSession {
                                 bp_idx.push(idx + 1);
                             }
                     } else {
+                        // TODO: Remove println from non-cli file
                         eprintln!("[Warning] Failed to convert file path at index {}", idx)
                     }
                 }
