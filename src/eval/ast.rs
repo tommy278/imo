@@ -1,5 +1,5 @@
 use crate::eval::lexer::{Lexer, Token};
-use crate::eval::{BinaryConverter, TokenConversionError, UnaryConverter};
+use crate::eval::{TokenConversionError, TokenConverter};
 
 #[derive(Debug, Copy, Clone)]
 pub enum UnaryOperator {
@@ -7,19 +7,6 @@ pub enum UnaryOperator {
     Deref, // *
     Neg,   // -
     Pos,   // +
-}
-
-impl<'a> UnaryConverter for Token<'_> {
-    type Error = TokenConversionError;
-    fn unary_convert(&self) -> Result<UnaryOperator, Self::Error> {
-        match self {
-            Token::Plus => Ok(UnaryOperator::Pos),
-            Token::Ampersand => Ok(UnaryOperator::Ref),
-            Token::Minus => Ok(UnaryOperator::Neg),
-            Token::Star => Ok(UnaryOperator::Deref),
-            _ => Err(TokenConversionError::UnaryConversionFailure),
-        }
-    }
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -32,8 +19,17 @@ pub enum BinaryOperator {
     Lesser,  // <
 }
 
-impl<'a> BinaryConverter for Token<'_> {
+impl<'a> TokenConverter for Token<'_> {
     type Error = TokenConversionError;
+    fn unary_convert(&self) -> Result<UnaryOperator, Self::Error> {
+        match self {
+            Token::Plus => Ok(UnaryOperator::Pos),
+            Token::Ampersand => Ok(UnaryOperator::Ref),
+            Token::Minus => Ok(UnaryOperator::Neg),
+            Token::Star => Ok(UnaryOperator::Deref),
+            _ => Err(TokenConversionError::UnaryConversionFailure),
+        }
+    }
     fn binary_convert(&self) -> Result<BinaryOperator, Self::Error> {
         match self {
             Token::Plus => Ok(BinaryOperator::Add),

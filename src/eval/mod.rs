@@ -3,13 +3,9 @@ pub mod error;
 pub mod interpreter;
 pub mod lexer;
 
-pub trait UnaryConverter {
+pub trait TokenConverter {
     type Error;
     fn unary_convert(&self) -> Result<ast::UnaryOperator, Self::Error>;
-}
-
-pub trait BinaryConverter {
-    type Error;
     fn binary_convert(&self) -> Result<ast::BinaryOperator, Self::Error>;
 }
 

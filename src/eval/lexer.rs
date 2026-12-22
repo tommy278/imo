@@ -59,7 +59,8 @@ pub enum Token<'a> {
     Quit,
 
     // Misc
-    If,
+    If,    // if
+    Colon, // :
 
     EOF, // End of input
 }
@@ -80,6 +81,7 @@ impl<'a> Token<'a> {
             '/' => Some(Token::Slash),
             '<' => Some(Token::LAngleBracket),
             '>' => Some(Token::RAngleBracket),
+            ':' => Some(Token::Colon),
             _ => None,
         }
     }
