@@ -1,12 +1,15 @@
+use std::path::Path;
+
 use crate::dwarf::debug_info::ParamType;
-use crate::eval::ast::{Node, Stmt, AST};
-use crate::session::{variable::DebugValue, DebugSession};
+use crate::eval::ast::{Location, Node, Stmt, AST};
+use crate::session::{operations::OperationResult, variable::DebugValue, DebugSession};
 
 #[derive(Debug)]
 pub enum EvaluateResult {
     Run,
     Continue,
     Quit,
+    Break(OperationResult),
     Print(DebugValue),
 }
 
@@ -23,12 +26,15 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
         Stmt::Break {
             location,
             condition,
-        } => {
-            println!("LOC: {:?} and EXPR: {:?}", location, condition);
-
-            // Placeholder
-            Ok(EvaluateResult::Continue)
-        }
+        } => match location {
+            Location::FileLine { file, line } => {
+                let res = session
+                    .create_breakpoint_with_location(*line, Some(Path::new(*file)))
+                    .unwrap();
+                return Ok(EvaluateResult::Break(res));
+            }
+            _ => todo!(),
+        },
         Stmt::Run => {
             if session.is_idle() {
                 session.toggle_running();

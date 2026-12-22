@@ -196,7 +196,7 @@ impl DebugSession {
 
         // If file was provided, filter found line_index
         if let Some(file) = file {
-            line_index.retain(|f| *f.file == file)
+            line_index.retain(|f| f.file.ends_with(file))
         }
 
         if line_index.is_empty() {
