@@ -66,13 +66,19 @@ pub enum Node<'a> {
 }
 
 #[derive(Debug, Clone)]
+pub enum Location<'a> {
+    FileLine { file: &'a str, line: u32 },
+    Expr(Node<'a>),
+}
+
+#[derive(Debug, Clone)]
 pub enum Stmt<'a> {
     Print {
         variable: Node<'a>,
         condition: Option<Node<'a>>,
     },
     Break {
-        location: Node<'a>,
+        location: Location<'a>,
         condition: Option<Node<'a>>,
     },
     Continue,
@@ -123,7 +129,7 @@ impl<'a> AST<'a> {
                 }
             }
             Token::Break => {
-                let location = AST::parse_expr(tokens)?;
+                let location = AST::parse_location(tokens)?;
                 let mut condition = None;
 
                 if matches!(tokens.peek(), Token::If) {
@@ -144,6 +150,17 @@ impl<'a> AST<'a> {
         };
 
         Ok(Self { stmt })
+    }
+
+    fn parse_location(tokens: &mut Lexer<'a>) -> Result<Location<'a>, ASTError> {
+        match tokens.peek() {
+            Token::Location((lhs, rhs)) => {
+                let line = rhs.parse::<u32>()?;
+
+                Ok(Location::FileLine { file: lhs, line })
+            }
+            _ => Ok(Location::Expr(AST::parse_expr(tokens)?)),
+        }
     }
 
     /// Entry for parsing expressions
@@ -327,11 +344,16 @@ impl<'a> AST<'a> {
     }
 }
 
+use std::num::ParseIntError;
 use thiserror::Error;
+
 #[derive(Debug, Error)]
 pub enum ASTError {
     #[error("Failed to convert token")]
     TokenFailure(#[from] TokenConversionError),
+
+    #[error("Failed to parse type")]
+    ParseFailure(#[from] ParseIntError),
 
     #[error("Syntax not supported")]
     SyntaxError,
