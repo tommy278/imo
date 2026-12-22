@@ -3,6 +3,7 @@ use std::str::SplitWhitespace;
 #[derive(Debug)]
 pub enum Token<'a> {
     Literal(&'a str),
+    Location((&'a str, &'a str)),
 
     // <===========>
     // Key terms
@@ -130,8 +131,20 @@ impl<'a> Lexer<'a> {
 
         'outer: for (i, str) in cmd.enumerate() {
             let is_first_cmd = i == 0;
-            for mut i in 0..str.len() {
-                let c = str.chars().nth(i).unwrap();
+            // If is in the format of left:right keep the whole expressiong as a literal 
+            if let Some((lhs, rhs)) = str.rsplit_once(':')
+            // Ensure that double colons are ignored
+            && !rhs.starts_with(':')
+            && !lhs.ends_with(':') {
+                tokens.push(Token::Location((lhs, rhs)));
+                continue 'outer;
+            }
+
+            let bytes = str.as_bytes();
+            let mut i = 0;
+
+            while i < bytes.len() {
+                let c: char = bytes[i] as char;
 
                 if let Some(token) = Token::from_char(c) {
                     tokens.push(token);
@@ -151,7 +164,7 @@ impl<'a> Lexer<'a> {
                         continue 'outer;
                     }
 
-                    let c = str.chars().nth(end_idx).unwrap();
+                    let c: char = bytes[end_idx] as char;
 
                     if let Some(token) = Token::from_char(c) {
                         // If a known token is encountered
