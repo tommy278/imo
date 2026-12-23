@@ -21,7 +21,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             variable,
             condition,
         } => {
-            let res = eval_expr(session, variable)?;
+            let res = eval_expr(session, variable, false)?;
             println!("{:?}", res);
             return Ok(EvaluateResult::Print(res));
         }
@@ -59,11 +59,15 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
     }
 }
 
-pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
+pub fn eval_expr<'a>(
+    session: &mut DebugSession,
+    node: &Node<'a>,
+    literal_allowed: bool,
+) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
         Node::UnaryExpr { op, child } => {
-            let child_val = eval_expr(session, child)?;
+            let child_val = eval_expr(session, child, false)?;
 
             match op {
                 UnaryOperator::Pos => return Ok(child_val.pos()),
@@ -72,8 +76,8 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             }
         }
         Node::BinaryExpr { op, lhs, rhs } => {
-            let lhv = eval_expr(session, lhs)?;
-            let rhv = eval_expr(session, rhs)?;
+            let lhv = eval_expr(session, lhs, false)?;
+            let rhv = eval_expr(session, rhs, false)?;
 
             match op {
                 BinaryOperator::Add => {
@@ -91,12 +95,23 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
                 _ => unreachable!(),
             }
         }
+        Node::StructFieldExpr { target, field } => {
+            let target_val = eval_expr(session, target, false)?;
+            let field_val = eval_expr(session, field, true)?;
+
+            return Ok(target_val.access_field(field_val));
+        }
         Node::Literal(var) => {
             let scope = session.find_specified_param(ParamType::All)?;
-            let param_result = session
-                .get_param_value(&scope, var)?
-                .ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?;
-            Ok(param_result)
+            let param_result = session.get_param_value(&scope, var)?;
+
+            let res = if literal_allowed {
+                param_result.unwrap_or_else(|| DebugValue::String(var.to_string()))
+            } else {
+                param_result.ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?
+            };
+
+            Ok(res)
         }
         _ => todo!(),
     }

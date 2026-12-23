@@ -144,6 +144,16 @@ impl DebugValue {
             _ => todo!("Cannot perform"),
         }
     }
+    pub fn access_field(&self, field: DebugValue) -> DebugValue {
+        match (self, &field) {
+            (Self::Struct { fields, .. }, Self::String(field_name)) => fields
+                .iter()
+                .find(|f| f.name == *field_name)
+                .map(|v| v.value.clone())
+                .unwrap(),
+            _ => todo!("Fields{:?}\nField: {:?}", self, field.clone()),
+        }
+    }
     /// Transform Vec<DebugValue> to Vec<u8>
     pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
         let mut buffer = Vec::new();
