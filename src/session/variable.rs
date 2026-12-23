@@ -88,13 +88,33 @@ pub enum DebugValue {
 // NOTE: Operations for float are not supported at the moment
 
 impl DebugValue {
+    pub fn pos(&self) -> DebugValue {
+        match self {
+            Self::Unsigned(x) => Self::Unsigned(*x),
+            Self::Integer(x) => Self::Integer(*x),
+            Self::Usize(x) => Self::Usize(*x),
+            Self::Isize(x) => Self::Isize(*x),
+            _ => todo!("Cannot perform"),
+        }
+    }
+
+    pub fn neg(&self) -> DebugValue {
+        match self {
+            Self::Unsigned(x) => Self::Integer(-(*x as i64) as i64),
+            Self::Integer(x) => Self::Unsigned(-*x as u64),
+            Self::Usize(x) => Self::Integer(-(*x as i64) as i64),
+            Self::Isize(x) => Self::Unsigned(-*x as u64),
+            _ => todo!("Cannot perform"),
+        }
+    }
+
     pub fn add(&self, val: DebugValue) -> DebugValue {
         match (self, val) {
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_add(b)),
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_add(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_add(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_add(b)),
-            _ => panic!("Cannot perform"),
+            _ => todo!("Cannot perform"),
         }
     }
     pub fn sub(&self, val: DebugValue) -> DebugValue {
@@ -103,7 +123,7 @@ impl DebugValue {
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_sub(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_sub(b)),
-            _ => panic!("Cannot perform"),
+            _ => todo!("Cannot perform"),
         }
     }
     pub fn mul(&self, val: DebugValue) -> DebugValue {
@@ -112,7 +132,7 @@ impl DebugValue {
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_mul(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_mul(b)),
-            _ => panic!("Cannot perform"),
+            _ => todo!("Cannot perform"),
         }
     }
     pub fn div(&self, val: DebugValue) -> DebugValue {
@@ -121,7 +141,7 @@ impl DebugValue {
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_div(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_div(b)),
-            _ => panic!("Cannot perform"),
+            _ => todo!("Cannot perform"),
         }
     }
     /// Transform Vec<DebugValue> to Vec<u8>
