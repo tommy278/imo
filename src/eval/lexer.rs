@@ -2,6 +2,7 @@ use std::str::SplitWhitespace;
 
 #[derive(Debug)]
 pub enum Token<'a> {
+    Int(u64),
     Literal(&'a str),
     Location((&'a str, &'a str)),
 
@@ -114,7 +115,15 @@ impl<'a> Token<'a> {
         } else {
             match token {
                 "if" => Token::If,
-                _ => Token::Literal(token),
+                _ => {
+                    // Attempt to parse as a number
+                    if let Ok(num) = token.parse::<u64>() {
+                        return Token::Int(num);
+                    }
+
+                    // Default to raw literals if number does not match
+                    Token::Literal(token)
+                },
             }
         }
     }
@@ -148,11 +157,13 @@ impl<'a> Lexer<'a> {
 
                 if let Some(token) = Token::from_char(c) {
                     tokens.push(token);
+                    i += 1;
                     continue;
                 }
 
                 let mut end_idx = i;
                 let len = str.len();
+                
                 loop {
                     // End of input for current string
                     if end_idx >= len {

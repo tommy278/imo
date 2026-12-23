@@ -45,6 +45,7 @@ impl<'a> TokenConverter for Token<'_> {
 
 #[derive(Debug, Clone)]
 pub enum Node<'a> {
+    Int(u64),
     Literal(&'a str),
     UnaryExpr {
         op: UnaryOperator,
@@ -338,6 +339,7 @@ impl<'a> AST<'a> {
 
                 Ok(val)
             }
+            Token::Int(num) => Ok(Node::Int(num)),
             Token::Literal(lit) => Ok(Node::Literal(lit)),
             _ => Err(ASTError::SyntaxError),
         }

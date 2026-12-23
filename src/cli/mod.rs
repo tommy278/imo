@@ -35,7 +35,7 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
 
                 let mut lex = crate::eval::lexer::Lexer::new(parts.clone());
                 println!("Lexer: {:?}", lex);
-                let ast = crate::eval::ast::AST::parse(&mut lex);
+                let ast = crate::eval::parser::AST::parse(&mut lex);
                 println!("Parser: {:?}", ast);
 
                 let eval = crate::eval::interpreter::evaluate(session, &mut ast.unwrap());
