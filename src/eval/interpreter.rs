@@ -101,12 +101,18 @@ pub fn eval_expr<'a>(
 
             return Ok(target_val.access_field(field_val));
         }
+        Node::ArrayIndexExpr { target, index } => {
+            let target_val = eval_expr(session, target, false)?;
+            let index_val = eval_expr(session, index, false)?;
+
+            return Ok(target_val.index(index_val));
+        }
         Node::Literal(var) => {
             let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session.get_param_value(&scope, var)?;
 
             let res = if literal_allowed {
-                param_result.unwrap_or_else(|| DebugValue::String(var.to_string()))
+                param_result.unwrap_or_else(|| DebugValue::StringSlice(var.to_string()))
             } else {
                 param_result.ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?
             };

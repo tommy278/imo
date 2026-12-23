@@ -146,12 +146,25 @@ impl DebugValue {
     }
     pub fn access_field(&self, field: DebugValue) -> DebugValue {
         match (self, &field) {
-            (Self::Struct { fields, .. }, Self::String(field_name)) => fields
+            (Self::Struct { fields, .. }, Self::StringSlice(field_name)) => fields
                 .iter()
                 .find(|f| f.name == *field_name)
                 .map(|v| v.value.clone())
                 .unwrap(),
             _ => todo!("Fields{:?}\nField: {:?}", self, field.clone()),
+        }
+    }
+    pub fn index(&self, index: DebugValue) -> DebugValue {
+        let raw_index = match index {
+            Self::Unsigned(idx) => idx as usize,
+            Self::Usize(idx) => idx as usize,
+            _ => unreachable!(),
+        };
+
+        match self {
+            Self::Vec(elems) => elems[raw_index].clone(),
+            Self::Array(elems) => elems[raw_index].clone(),
+            _ => unreachable!(),
         }
     }
     /// Transform Vec<DebugValue> to Vec<u8>
