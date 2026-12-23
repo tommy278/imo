@@ -2,7 +2,9 @@ use std::path::Path;
 
 use crate::dwarf::debug_info::ParamType;
 use crate::eval::parser::{Location, Node, Stmt, AST};
-use crate::session::{operations::OperationResult, variable::DebugValue, DebugSession};
+use crate::session::{
+    error::VariableParseError, operations::OperationResult, variable::DebugValue, DebugSession,
+};
 
 #[derive(Debug)]
 pub enum EvaluateResult {
@@ -19,7 +21,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             variable,
             condition,
         } => {
-            let res = eval_expr(session, variable).unwrap();
+            let res = eval_expr(session, variable)?;
             println!("{:?}", res);
             return Ok(EvaluateResult::Print(res));
         }
@@ -36,20 +38,20 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
         Stmt::Run => {
             if session.is_idle() {
                 session.toggle_running();
-                session.continue_session().unwrap();
+                session.continue_session()?;
             }
 
             Ok(EvaluateResult::Run)
         }
         Stmt::Continue => {
             if !session.is_idle() {
-                session.continue_session().unwrap();
+                session.continue_session()?;
             }
 
             Ok(EvaluateResult::Continue)
         }
         Stmt::Quit => {
-            session.kill_session().unwrap();
+            session.kill_session()?;
 
             Ok(EvaluateResult::Quit)
         }
@@ -59,9 +61,12 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
 
 pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
     match node {
+        Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
         Node::Literal(var) => {
-            let scope = session.find_specified_param(ParamType::All).unwrap();
-            let param_result = session.get_param_value(&scope, var).unwrap().unwrap();
+            let scope = session.find_specified_param(ParamType::All)?;
+            let param_result = session
+                .get_param_value(&scope, var)?
+                .ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?;
             Ok(param_result)
         }
         _ => todo!(),
@@ -79,4 +84,7 @@ pub enum EvalError {
     // TODO: Add system error
     #[error("Failure to execute system command: {0}")]
     SystemFailure(#[from] SystemError),
+
+    #[error("Failure to parse variable: {0}")]
+    VariableParseFailure(#[from] VariableParseError),
 }

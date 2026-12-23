@@ -152,13 +152,13 @@ impl<'a> Lexer<'a> {
             let bytes = str.as_bytes();
             let mut i = 0;
 
-            while i < bytes.len() {
+            'inner: while i < bytes.len() {
                 let c: char = bytes[i] as char;
 
                 if let Some(token) = Token::from_char(c) {
                     tokens.push(token);
                     i += 1;
-                    continue;
+                    continue 'inner;
                 }
 
                 let mut end_idx = i;
