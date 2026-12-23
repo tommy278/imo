@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::dwarf::debug_info::ParamType;
-use crate::eval::parser::{Location, Node, Stmt, AST};
+use crate::eval::parser::{BinaryOperator, Location, Node, Stmt, AST};
 use crate::session::{
     error::VariableParseError, operations::OperationResult, variable::DebugValue, DebugSession,
 };
@@ -62,6 +62,26 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
 pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
+        Node::BinaryExpr { op, lhs, rhs } => {
+            let lhv = eval_expr(session, lhs)?;
+            let rhv = eval_expr(session, rhs)?;
+
+            match op {
+                BinaryOperator::Add => {
+                    return Ok(lhv.add(rhv));
+                }
+                BinaryOperator::Sub => {
+                    return Ok(lhv.sub(rhv));
+                }
+                BinaryOperator::Mul => {
+                    return Ok(lhv.mul(rhv));
+                }
+                BinaryOperator::Div => {
+                    return Ok(lhv.div(rhv));
+                }
+                _ => unreachable!(),
+            }
+        }
         Node::Literal(var) => {
             let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session

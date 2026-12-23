@@ -17,7 +17,7 @@ use crate::dwarf::debug_info::cache_setup::setup_cache;
 use crate::dwarf::debug_info::error::DebugInfoError;
 use crate::dwarf::evaluate_frame_base_bytes;
 use crate::session::error::VariableParseError;
-use crate::session::variable::{DebugStructField, DebugValue, WrapperKind, to_buffer};
+use crate::session::variable::{DebugStructField, DebugValue, WrapperKind};
 use crate::sys::os;
 use crate::sys::{ProcessMemoryMap, SystemError};
 use crate::sys::{os::syscalls, registers::RegisterViewer};
@@ -530,7 +530,7 @@ impl DwarfType {
                     let buffer = get_value!(fields, type_index, "vec", address, pid, process_range);
 
                     if let Some(DebugValue::Vec(buf)) = buffer {
-                        let raw_values = to_buffer(&buf);
+                        let raw_values = DebugValue::to_buffer(&buf);
                         let string = String::from_utf8_lossy(&raw_values).into_owned();
 
                         return Ok(Some(DebugValue::String(string)));
@@ -542,7 +542,7 @@ impl DwarfType {
                         get_value!(fields, type_index, "inner", address, pid, process_range);
 
                     if let Some(DebugValue::Vec(buf)) = inner {
-                        let raw_values = to_buffer(&buf);
+                        let raw_values = DebugValue::to_buffer(&buf);
                         let string = String::from_utf8_lossy(&raw_values).into_owned();
 
                         return Ok(Some(DebugValue::FilePathBuf(string)));

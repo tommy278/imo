@@ -85,23 +85,58 @@ pub enum DebugValue {
     Err(String),
 }
 
-pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
-    let mut buffer = Vec::new();
-
-    for c in collection {
-        match c {
-            DebugValue::Integer(num) => buffer.push(*num as u8),
-            DebugValue::Unsigned(num) => buffer.push(*num as u8),
-            _ => continue,
-        }
-    }
-
-    buffer
-}
+// NOTE: Operations for float are not supported at the moment
 
 impl DebugValue {
-    fn is_tuple(&self) -> bool {
-        matches!(self, DebugValue::Tuple(..))
+    pub fn add(&self, val: DebugValue) -> DebugValue {
+        match (self, val) {
+            (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_add(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_add(b)),
+            (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_add(b)),
+            (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_add(b)),
+            _ => panic!("Cannot perform"),
+        }
+    }
+    pub fn sub(&self, val: DebugValue) -> DebugValue {
+        match (self, val) {
+            (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_sub(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b)),
+            (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_sub(b)),
+            (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_sub(b)),
+            _ => panic!("Cannot perform"),
+        }
+    }
+    pub fn mul(&self, val: DebugValue) -> DebugValue {
+        match (self, val) {
+            (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_mul(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b)),
+            (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_mul(b)),
+            (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_mul(b)),
+            _ => panic!("Cannot perform"),
+        }
+    }
+    pub fn div(&self, val: DebugValue) -> DebugValue {
+        match (self, val) {
+            (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_div(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b)),
+            (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_div(b)),
+            (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_div(b)),
+            _ => panic!("Cannot perform"),
+        }
+    }
+    /// Transform Vec<DebugValue> to Vec<u8>
+    pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
+        let mut buffer = Vec::new();
+
+        for c in collection {
+            match c {
+                DebugValue::Integer(num) => buffer.push(*num as u8),
+                DebugValue::Unsigned(num) => buffer.push(*num as u8),
+                _ => continue,
+            }
+        }
+
+        buffer
     }
 }
 
@@ -256,7 +291,7 @@ impl fmt::Display for DebugValue {
             DebugValue::Variant { name, field } => {
                 if let Some(field) = field {
                     // Avoid double parentheses from tuple and variant
-                    if field.is_tuple() {
+                    if matches!(**field, DebugValue::Tuple(..)) {
                         write!(f, "{}{}", name.cyan(), field)?;
                     } else {
                         write!(f, "{}({})", name.bright_yellow(), field)?;
