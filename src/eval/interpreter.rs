@@ -69,6 +69,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             match op {
                 UnaryOperator::Pos => return Ok(child_val.pos()),
                 UnaryOperator::Neg => return Ok(child_val.neg()),
+                UnaryOperator::Deref => return Ok(child_val.deref(session)),
                 _ => unreachable!(),
             }
         }

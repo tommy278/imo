@@ -124,6 +124,7 @@ macro_rules! get_field {
     };
 }
 
+#[macro_export]
 macro_rules! get_type {
     ($type_index:expr, $offset:expr) => {
         match $type_index.get($offset) {
@@ -137,6 +138,8 @@ macro_rules! get_type {
         }
     };
 }
+
+pub use crate::get_type;
 
 macro_rules! get_size {
     ($ty:expr, $type_index: expr) => {
@@ -337,8 +340,8 @@ impl DwarfType {
                 name,
                 target_type_offset,
             } => {
-                let raw_data = syscalls::peek_data(pid, address)?;
                 if let Some(name) = name {
+                    let raw_data = syscalls::peek_data(pid, address)?;
                     let ty = get_type!(type_index, target_type_offset);
                     let Some(val) = ty.dwarf_type.to_debug_value(
                         type_index,
@@ -375,7 +378,7 @@ impl DwarfType {
                         }));
                     }
                 }
-                Ok(Some(DebugValue::Pointer(raw_data as usize)))
+                Ok(Some(DebugValue::Pointer { ptr: address as usize, type_offset: *target_type_offset }))
             }
             // Array
             DwarfType::Array {
@@ -789,7 +792,7 @@ impl DwarfType {
                     let capacity =
                         get_value!(fields, type_index, "cap", address, pid, process_range);
 
-                    if let (Some(DebugValue::Pointer(ptr)), Some(DebugValue::Usize(cap))) =
+                    if let (Some(DebugValue::Pointer { ptr, ..}), Some(DebugValue::Usize(cap))) =
                         (heap_pointer, capacity)
                     {
                         return Ok(Some(DebugValue::RawVecInner {
@@ -822,7 +825,7 @@ impl DwarfType {
 
                     if let (
                         Some(DebugValue::Usize(bucket_mask)),
-                        Some(DebugValue::Pointer(ctrl)),
+                        Some(DebugValue::Pointer{ptr: ctrl, ..}),
                         Some(DebugValue::Usize(growth_left)),
                         Some(DebugValue::Usize(items)),
                     ) = (bucket_mask, ctrl, growth_left, items)
@@ -890,7 +893,7 @@ impl DwarfType {
                     let ptr = &values[0].value;
                     let len = &values[1].value;
 
-                    if let (DebugValue::Pointer(ptr), DebugValue::Usize(len)) = (ptr, len) {
+                    if let (DebugValue::Pointer{ ptr, .. }, DebugValue::Usize(len)) = (ptr, len) {
                         // Pointing at NULL, probably not initialized
                         if *ptr == 0x0 || *len > MAX_ALLOCATION_SIZE {
                             return Ok(Some(DebugValue::InvalidAddress));

@@ -1,5 +1,22 @@
 use owo_colors::OwoColorize;
-use std::fmt::{self};
+use std::fmt;
+
+use crate::dwarf::debug_info::get_type;
+use crate::session::DebugSession;
+use crate::sys::{os, SystemError};
+
+impl DebugSession {
+    fn deref_ptr(&self, address: usize, offset: usize) -> Result<Option<DebugValue>, SystemError> {
+        let pointee_addr = os::syscalls::peek_data(self.pid, address as u64)?;
+        let ty = get_type!(&self.metadata.type_index, &offset);
+        ty.dwarf_type.to_debug_value(
+            &self.metadata.type_index,
+            pointee_addr as u64,
+            self.pid,
+            &self.process_map,
+        )
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugStructField {
@@ -40,7 +57,10 @@ pub enum DebugValue {
     FilePath(String),
     FilePathBuf(String),
     Boolean(bool),
-    Pointer(usize),
+    Pointer {
+        ptr: usize,
+        type_offset: usize,
+    },
     Array(Vec<DebugValue>),
     Vec(Vec<DebugValue>),
     Tuple(Vec<DebugValue>),
@@ -188,6 +208,16 @@ impl DebugValue {
             _ => unreachable!(),
         }
     }
+    pub fn deref(&self, session: &DebugSession) -> DebugValue {
+        match self {
+            Self::Pointer { ptr, type_offset } => {
+                let val = session.deref_ptr(*ptr, *type_offset);
+                return val.unwrap().unwrap();
+            }
+            _ => todo!(),
+        }
+    }
+
     /// Transform Vec<DebugValue> to Vec<u8>
     pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
         let mut buffer = Vec::new();
@@ -222,7 +252,7 @@ impl fmt::Display for DebugValue {
                 write!(f, "{}(\"{}\")", "PathBuf".bright_yellow(), path_buf.green(),)
             }
             DebugValue::Boolean(bool) => write!(f, "{}", bool.yellow()),
-            DebugValue::Pointer(ptr) => {
+            DebugValue::Pointer { ptr, .. } => {
                 write!(f, "{:#x}", ptr.bright_blue())?;
                 Ok(())
             }
