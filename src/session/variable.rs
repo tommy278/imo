@@ -26,6 +26,101 @@ impl DebugSession {
 
         None
     }
+
+    /// Attempt to parse the variable to its value
+    /// If any issue occurs down the road, dont throw an error, simply return None
+    pub fn var_to_value(
+        &self,
+        var: &DebugVariable,
+        frame_base: Option<&Vec<u8>>,
+    ) -> Option<DebugValue> {
+        let regs = self.get_regs().ok()?;
+
+        let endian = self.metadata.endian;
+        let abi = &self.metadata.abi;
+        let encoding = self.metadata.encoding?;
+
+        let frame_base = frame_base?;
+
+        let address = var
+            .parse_value(
+                &regs,
+                encoding,
+                endian,
+                abi,
+                frame_base,
+                &self.metadata.type_index,
+                self.pid,
+                &self.process_map,
+            )
+            .ok()??;
+
+        if let Some(ty) = self.metadata.type_index.get(&var.target_type_offset) {
+            let result = ty
+                .dwarf_type
+                .to_debug_value(
+                    &self.metadata.type_index,
+                    address,
+                    self.pid,
+                    &self.process_map,
+                )
+                .ok()?;
+
+            return result;
+        }
+
+        None
+    }
+
+    /// Get the value of a variable with the given name
+    /// Requires current scope to evaluate the value
+    pub fn get_param_value(
+        &self,
+        node: &ActiveParamsContext,
+        name: &str,
+    ) -> Result<Option<DebugValue>, error::VariableParseError> {
+        let regs = self.get_regs()?;
+
+        let endian = self.metadata.endian;
+        let abi = &self.metadata.abi;
+        let Some(encoding) = self.metadata.encoding else {
+            return Err(error::VariableParseError::Encoding);
+        };
+
+        if let Some(param) = node.get_param_with_name(name) {
+            let Some(frame_base) = node.frame_base else {
+                return Err(error::VariableParseError::FrameBase);
+            };
+
+            // Get the variable's address
+            let Some(address) = param.parse_value(
+                &regs,
+                encoding,
+                endian,
+                abi,
+                frame_base,
+                &self.metadata.type_index,
+                self.pid,
+                &self.process_map,
+            )?
+            else {
+                return Err(error::VariableParseError::Address);
+            };
+
+            // Resolve the variable's live value with address and current pid
+            if let Some(ty) = self.metadata.type_index.get(&param.target_type_offset) {
+                let result = ty.dwarf_type.to_debug_value(
+                    &self.metadata.type_index,
+                    address,
+                    self.pid,
+                    &self.process_map,
+                )?;
+
+                return Ok(result);
+            }
+        }
+        Ok(None)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
