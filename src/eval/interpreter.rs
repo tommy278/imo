@@ -21,7 +21,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             variable,
             condition,
         } => {
-            let res = eval_expr(session, variable, false)?;
+            let res = eval_expr(session, variable)?;
             println!("{:?}", res);
             return Ok(EvaluateResult::Print(res));
         }
@@ -59,15 +59,11 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
     }
 }
 
-pub fn eval_expr<'a>(
-    session: &mut DebugSession,
-    node: &Node<'a>,
-    literal_allowed: bool,
-) -> Result<DebugValue, EvalError> {
+pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
         Node::UnaryExpr { op, child } => {
-            let child_val = eval_expr(session, child, false)?;
+            let child_val = eval_expr(session, child)?;
 
             match op {
                 UnaryOperator::Pos => return Ok(child_val.pos()),
@@ -76,8 +72,8 @@ pub fn eval_expr<'a>(
             }
         }
         Node::BinaryExpr { op, lhs, rhs } => {
-            let lhv = eval_expr(session, lhs, false)?;
-            let rhv = eval_expr(session, rhs, false)?;
+            let lhv = eval_expr(session, lhs)?;
+            let rhv = eval_expr(session, rhs)?;
 
             match op {
                 BinaryOperator::Add => {
@@ -96,30 +92,49 @@ pub fn eval_expr<'a>(
             }
         }
         Node::StructFieldExpr { target, field } => {
-            let target_val = eval_expr(session, target, false)?;
-            let field_val = eval_expr(session, field, true)?;
+            let target_val = eval_expr(session, target)?;
+            let field_val = eval_field(session, field)?;
 
             return Ok(target_val.access_field(field_val));
         }
         Node::ArrayIndexExpr { target, index } => {
-            let target_val = eval_expr(session, target, false)?;
-            let index_val = eval_expr(session, index, false)?;
+            let target_val = eval_expr(session, target)?;
+            let index_val = eval_expr(session, index)?;
 
             return Ok(target_val.index(index_val));
         }
         Node::Literal(var) => {
             let scope = session.find_specified_param(ParamType::All)?;
-            let param_result = session.get_param_value(&scope, var)?;
+            let param_result = session
+                .get_param_value(&scope, var)?
+                .ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?;
 
-            let res = if literal_allowed {
-                param_result.unwrap_or_else(|| DebugValue::StringSlice(var.to_string()))
-            } else {
-                param_result.ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?
-            };
-
-            Ok(res)
+            Ok(param_result)
         }
         _ => todo!(),
+    }
+}
+
+pub fn eval_field<'a>(
+    session: &mut DebugSession,
+    node: &Node<'a>,
+) -> Result<DebugValue, EvalError> {
+    match node {
+        Node::Literal(var) => {
+            let scope = session.find_specified_param(ParamType::All)?;
+            let param_result = session
+                .get_param_value(&scope, var)?
+                .unwrap_or_else(|| DebugValue::StringSlice(var.to_string()));
+
+            Ok(param_result)
+        }
+        Node::StructFieldExpr { target, field } => {
+            let target_val = eval_expr(session, target)?;
+            let field_val = eval_field(session, field)?;
+
+            return Ok(target_val.access_field(field_val));
+        }
+        _ => eval_expr(session, node),
     }
 }
 
