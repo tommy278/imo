@@ -59,6 +59,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
     }
 }
 
+/// Base evalutor for all expressions
 pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
@@ -115,6 +116,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
     }
 }
 
+/// Evaluator for fields in a struct
 pub fn eval_field<'a>(
     session: &mut DebugSession,
     node: &Node<'a>,

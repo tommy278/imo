@@ -110,37 +110,58 @@ impl DebugValue {
 
     pub fn add(&self, val: DebugValue) -> DebugValue {
         match (self, val) {
+            // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_add(b)),
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_add(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_add(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_add(b)),
+
+            // Unsigned and Signed
+            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_add(b)),
+            (Self::Integer(a), Self::Unsigned(b)) => Self::Integer(a.wrapping_add(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
     pub fn sub(&self, val: DebugValue) -> DebugValue {
         match (self, val) {
+            // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_sub(b)),
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_sub(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_sub(b)),
+
+            // Unsigned and Signed
+            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_sub(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
     pub fn mul(&self, val: DebugValue) -> DebugValue {
         match (self, val) {
+            // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_mul(b)),
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_mul(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_mul(b)),
+
+            // Unsigned and Signed
+            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_mul(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
     pub fn div(&self, val: DebugValue) -> DebugValue {
         match (self, val) {
+            // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_div(b)),
             (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_div(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_div(b)),
+
+            // Unsigned and Signed
+            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_div(b)),
+            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b as i64)),
+
             _ => todo!("Cannot perform"),
         }
     }
