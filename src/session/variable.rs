@@ -19,7 +19,7 @@ impl DebugSession {
         )
     }
 
-    pub fn to_debug_func(&self, name: &str) -> Option<DebugValue> {
+    pub fn get_debug_func(&self, name: &str) -> Option<DebugValue> {
         if let Some(func) = self.metadata.get_func_with_name(name) {
             return Some(func.to_debug_value());
         }
@@ -118,7 +118,10 @@ pub enum DebugValue {
         lowest_range: AddressRange,
         params: Vec<DebugVariable>,
     },
-    FnPointer(u64),
+    FnPointer {
+        func_name: String,
+        ptr: u64,
+    },
     InvalidAddress,
     Err(String),
 }
@@ -232,6 +235,21 @@ impl DebugValue {
                 let val = session.deref_ptr(*ptr, *type_offset);
                 return val.unwrap().unwrap();
             }
+            Self::Function {
+                name, lowest_range, ..
+            } => Self::FnPointer {
+                func_name: name.to_string(),
+                ptr: lowest_range.low_pc,
+            },
+            _ => todo!(),
+        }
+    }
+    pub fn reference(&self, session: &DebugSession) -> DebugValue {
+        match self {
+            Self::FnPointer { func_name, .. } => {
+                return session.get_debug_func(func_name).unwrap();
+            }
+            Self::Function { .. } => return self.clone(),
             _ => todo!(),
         }
     }
@@ -443,6 +461,10 @@ impl fmt::Display for DebugValue {
 
                 write!(f, ")")?;
                 Ok(())
+            }
+            // TODO: Upgrade function pointer display by possibly adding more metadata
+            DebugValue::FnPointer { func_name, ptr } => {
+                write!(f, "&{} *mut {}", ptr, func_name)
             }
             DebugValue::InvalidAddress => write!(
                 f,

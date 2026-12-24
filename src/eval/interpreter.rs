@@ -70,6 +70,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
                 UnaryOperator::Pos => return Ok(child_val.pos()),
                 UnaryOperator::Neg => return Ok(child_val.neg()),
                 UnaryOperator::Deref => return Ok(child_val.deref(session)),
+                UnaryOperator::Ref => return Ok(child_val.reference(session)),
                 _ => unreachable!(),
             }
         }
@@ -109,7 +110,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session
                 .get_param_value(&scope, var)?
-                .unwrap_or(session.to_debug_func(var).unwrap());
+                .unwrap_or(session.get_debug_func(var).unwrap());
 
             Ok(param_result)
         }
