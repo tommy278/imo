@@ -986,7 +986,7 @@ impl ExecutionScope {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DebugVariable {
     pub name: String,
     pub target_type_offset: usize,
@@ -1067,7 +1067,7 @@ impl DebugVariable {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub struct AddressRange {
     pub low_pc: u64,
     pub high_pc: u64,
@@ -1119,6 +1119,34 @@ impl ScopeCacheNode {
         self.ranges
             .iter()
             .find(|r| r.low_pc <= pc && pc < r.high_pc)
+    }
+
+    pub fn to_debug_value(&self) -> DebugValue {
+        let mut lowest_range = self.ranges[0];
+
+        for addr in self.ranges.iter() {
+            if addr.low_pc < lowest_range.low_pc {
+                lowest_range = *addr;
+            }
+        } 
+
+        match &self.scope {
+            ExecutionScope::Function {
+                display_name,
+                decl_file_id,
+                decl_line,
+                ..
+            } => {
+                return DebugValue::Function {
+                    name: display_name.to_owned(),
+                    decl_file_id: *decl_file_id,
+                    decl_line: *decl_line,
+                    lowest_range,
+                    params: self.args.clone()
+                };
+            },
+            _ => unreachable!()
+        }
     }
 }
 
@@ -1218,6 +1246,19 @@ impl DebuggerMetadataCache {
             }
 
         scopes
+    }
+
+    pub fn get_func_with_name(&self, name: &str) -> Option<&ScopeCacheNode> {
+        for scope in self.execution_scopes.iter() {
+            if scope.scope
+                .get_name()
+                .is_some_and(|n| name == n)
+            {
+                return Some(scope);
+            }
+        }
+
+        None
     }
 
     /// Find current variables and frame base with the current pc

@@ -109,7 +109,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session
                 .get_param_value(&scope, var)?
-                .ok_or_else(|| EvalError::VariableNotFound(var.to_string()))?;
+                .unwrap_or(session.to_debug_func(var).unwrap());
 
             Ok(param_result)
         }

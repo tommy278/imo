@@ -1,7 +1,9 @@
 use owo_colors::OwoColorize;
 use std::fmt;
 
+use crate::common::UniqueFileId;
 use crate::dwarf::debug_info::get_type;
+use crate::dwarf::debug_info::{AddressRange, DebugVariable};
 use crate::session::DebugSession;
 use crate::sys::{os, SystemError};
 
@@ -15,6 +17,14 @@ impl DebugSession {
             self.pid,
             &self.process_map,
         )
+    }
+
+    pub fn to_debug_func(&self, name: &str) -> Option<DebugValue> {
+        if let Some(func) = self.metadata.get_func_with_name(name) {
+            return Some(func.to_debug_value());
+        }
+
+        None
     }
 }
 
@@ -101,6 +111,14 @@ pub enum DebugValue {
         name: String,
         fields: Vec<DebugStructField>,
     },
+    Function {
+        name: String,
+        decl_file_id: UniqueFileId,
+        decl_line: u32,
+        lowest_range: AddressRange,
+        params: Vec<DebugVariable>,
+    },
+    FnPointer(u64),
     InvalidAddress,
     Err(String),
 }
@@ -411,12 +429,28 @@ impl fmt::Display for DebugValue {
                 write!(f, "\n}}")?;
                 Ok(())
             }
+            DebugValue::Function { name, params, .. } => {
+                write!(f, "{}", name)?;
+                // add params within here
+                write!(f, "(")?;
+
+                for (i, param) in params.iter().enumerate() {
+                    write!(f, "{}", param.name)?;
+                    if i != params.len() - 1 {
+                        write!(f, ",")?;
+                    }
+                }
+
+                write!(f, ")")?;
+                Ok(())
+            }
             DebugValue::InvalidAddress => write!(
                 f,
                 "{}",
                 "Variable not initialized. (Located at invalid address)".red()
             ),
             DebugValue::Err(err) => write!(f, "{}", err.red()),
+            _ => todo!(),
         }
     }
 }

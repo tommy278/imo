@@ -39,12 +39,13 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                 println!("Parser: {:?}", ast);
 
                 let eval = crate::eval::interpreter::evaluate(session, &mut ast.unwrap());
-                println!("{:?}", eval);
+                // println!("{:?}", eval);
 
                 match eval {
                     Ok(EvaluateResult::Quit) => break Ok(()),
                     Ok(EvaluateResult::Run) => break Ok(()),
                     Ok(EvaluateResult::Continue) => break Ok(()),
+                    Ok(EvaluateResult::Print(val)) => println!("{}", val),
                     _ => {}
                 }
             }
