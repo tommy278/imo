@@ -9,6 +9,9 @@ pub enum VariableParseError {
     #[error("Failed to parse variable expression: {0}")]
     Expression(#[from] gimli::Error),
 
+    #[error("Failed to find variable {0} in current scope")]
+    VariableNotInScope(String),
+
     #[error("Could not resolve variable address")]
     Address,
 

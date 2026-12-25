@@ -8,6 +8,12 @@ use crate::session::error;
 use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
+// Info needed to parse a variable into runtime value
+pub struct VariableInfo {
+    pub address: u64,
+    pub type_offset: usize,
+}
+
 impl DebugSession {
     fn deref_ptr(&self, address: usize, offset: usize) -> Result<Option<DebugValue>, SystemError> {
         let pointee_addr = os::syscalls::peek_data(self.pid, address as u64)?;
@@ -73,13 +79,11 @@ impl DebugSession {
         None
     }
 
-    /// Get the value of a variable with the given name
-    /// Requires current scope to evaluate the value
-    pub fn get_variable_with_name(
+    pub fn get_variable_info(
         &self,
         name: &str,
         included_type: ParamType,
-    ) -> Result<Option<DebugValue>, error::VariableParseError> {
+    ) -> Result<VariableInfo, error::VariableParseError> {
         let node = self.find_specified_param(included_type)?;
         let regs = self.get_regs()?;
 
@@ -95,7 +99,7 @@ impl DebugSession {
             };
 
             // Get the variable's address
-            let Some(address) = param.parse_value(
+            if let Some(address) = param.parse_value(
                 &regs,
                 encoding,
                 endian,
@@ -104,24 +108,42 @@ impl DebugSession {
                 &self.metadata.type_index,
                 self.pid,
                 &self.process_map,
-            )?
-            else {
+            )? {
+                return Ok(VariableInfo {
+                    address,
+                    type_offset: param.target_type_offset,
+                });
+            } else {
                 return Err(error::VariableParseError::Address);
             };
-
-            // Resolve the variable's live value with address and current pid
-            if let Some(ty) = self.metadata.type_index.get(&param.target_type_offset) {
-                let result = ty.dwarf_type.to_debug_value(
-                    &self.metadata.type_index,
-                    address,
-                    self.pid,
-                    &self.process_map,
-                )?;
-
-                return Ok(result);
-            }
         }
-        Ok(None)
+
+        Err(error::VariableParseError::VariableNotInScope(
+            name.to_string(),
+        ))
+    }
+
+    /// Get the value of a variable with the given name
+    /// Requires current scope to evaluate the value
+    pub fn get_variable_with_name(
+        &self,
+        name: &str,
+        included_type: ParamType,
+    ) -> Result<Option<DebugValue>, error::VariableParseError> {
+        let var_info = self.get_variable_info(name, included_type)?;
+        // Resolve the variable's live value with address and current pid
+        if let Some(ty) = self.metadata.type_index.get(&var_info.type_offset) {
+            let result = ty.dwarf_type.to_debug_value(
+                &self.metadata.type_index,
+                var_info.address,
+                self.pid,
+                &self.process_map,
+            )?;
+
+            return Ok(result);
+        }
+
+        unreachable!()
     }
 }
 
