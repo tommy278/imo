@@ -107,9 +107,8 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             return Ok(target_val.index(index_val));
         }
         Node::Literal(var) => {
-            let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session
-                .get_param_value(&scope, var)?
+                .get_variable_with_name(var, ParamType::All)?
                 .unwrap_or(session.get_debug_func(var).unwrap());
 
             Ok(param_result)
@@ -125,9 +124,8 @@ pub fn eval_field<'a>(
 ) -> Result<DebugValue, EvalError> {
     match node {
         Node::Literal(var) => {
-            let scope = session.find_specified_param(ParamType::All)?;
             let param_result = session
-                .get_param_value(&scope, var)?
+                .get_variable_with_name(var, ParamType::All)?
                 .unwrap_or_else(|| DebugValue::StringSlice(var.to_string()));
 
             Ok(param_result)

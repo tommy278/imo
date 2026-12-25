@@ -4,7 +4,8 @@ use std::fmt;
 use crate::common::UniqueFileId;
 use crate::dwarf::debug_info::get_type;
 use crate::dwarf::debug_info::{AddressRange, DebugVariable};
-use crate::session::DebugSession;
+use crate::session::error;
+use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
 impl DebugSession {
@@ -74,11 +75,12 @@ impl DebugSession {
 
     /// Get the value of a variable with the given name
     /// Requires current scope to evaluate the value
-    pub fn get_param_value(
+    pub fn get_variable_with_name(
         &self,
-        node: &ActiveParamsContext,
         name: &str,
+        included_type: ParamType,
     ) -> Result<Option<DebugValue>, error::VariableParseError> {
+        let node = self.find_specified_param(included_type)?;
         let regs = self.get_regs()?;
 
         let endian = self.metadata.endian;
