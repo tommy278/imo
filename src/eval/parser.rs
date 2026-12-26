@@ -44,6 +44,18 @@ impl<'a> TokenConverter for Token<'_> {
 }
 
 #[derive(Debug, Clone)]
+enum ValueType<'a> {
+    /// Base types like standard i32, u32, or custom types like Foo
+    Base(&'a str),
+
+    /// Pointer type like *mut i32
+    MutPtr(&'a str),
+
+    /// Pointer type like *const i32
+    ConstPtr(&'a str),
+}
+
+#[derive(Debug, Clone)]
 pub enum Node<'a> {
     Int(u64),
     Literal(&'a str),
@@ -63,6 +75,10 @@ pub enum Node<'a> {
     ArrayIndexExpr {
         target: Box<Node<'a>>,
         index: Box<Node<'a>>,
+    },
+    CastExpr {
+        value: Box<Node<'a>>,
+        val_type: ValueType<'a>,
     },
 }
 
@@ -221,7 +237,7 @@ impl<'a> AST<'a> {
 
     /// Parse expressions with product and quotient
     fn parse_term(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
-        let mut lhs = AST::parse_unary(tokens)?;
+        let mut lhs = AST::parse_cast(tokens)?;
 
         loop {
             // View token without consuming
@@ -231,7 +247,7 @@ impl<'a> AST<'a> {
                     // Consume token and drop reference
                     let op = tokens.next();
 
-                    let rhs = AST::parse_unary(tokens)?;
+                    let rhs = AST::parse_cast(tokens)?;
                     lhs = Node::BinaryExpr {
                         op: op.binary_convert()?,
                         lhs: Box::new(lhs),
@@ -243,6 +259,31 @@ impl<'a> AST<'a> {
         }
 
         Ok(lhs)
+    }
+
+    /// Parse cast expressions like 'x as u32'
+    fn parse_cast(tokens: &mut Lexer<'a>) -> Result<Node<'a>, ASTError> {
+        let mut value = AST::parse_unary(tokens)?;
+
+        loop {
+            let op = tokens.peek();
+            match op {
+                Token::As => {
+                    // Consume 'As' token
+                    let _ = tokens.next();
+
+                    let val_type = AST::parse_type(tokens)?;
+                    println!("{:?}", val_type);
+                    value = Node::CastExpr {
+                        value: Box::new(value),
+                        val_type,
+                    };
+                }
+                _ => break,
+            }
+        }
+
+        Ok(value)
     }
 
     /// Parse unary expersssions
@@ -344,6 +385,30 @@ impl<'a> AST<'a> {
             _ => Err(ASTError::SyntaxError),
         }
     }
+
+    fn parse_type(tokens: &mut Lexer<'a>) -> Result<ValueType<'a>, ASTError> {
+        match tokens.next() {
+            Token::Literal(type_) => Ok(ValueType::Base(type_)),
+            Token::Star => match tokens.next() {
+                Token::Const => match tokens.next() {
+                    Token::Literal(type_) => {
+                        let _ = tokens.next();
+                        Ok(ValueType::ConstPtr(type_))
+                    }
+                    _ => Err(ASTError::UnrecognizedType),
+                },
+                Token::Mut => match tokens.next() {
+                    Token::Literal(type_) => {
+                        let _ = tokens.next();
+                        Ok(ValueType::MutPtr(type_))
+                    }
+                    _ => Err(ASTError::UnrecognizedType),
+                },
+                _ => todo!(),
+            },
+            _ => Err(ASTError::UnrecognizedType),
+        }
+    }
 }
 
 use std::num::ParseIntError;
@@ -356,6 +421,9 @@ pub enum ASTError {
 
     #[error("Failed to parse type")]
     ParseFailure(#[from] ParseIntError),
+
+    #[error("Target type in cast operator not supported")]
+    UnrecognizedType,
 
     #[error("Syntax not supported")]
     SyntaxError,

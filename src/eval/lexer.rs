@@ -60,6 +60,11 @@ pub enum Token<'a> {
     Run,
     Quit,
 
+    // Types & Casts
+    As,
+    Const,
+    Mut,
+
     // Misc
     If,    // if
     Colon, // :
@@ -115,6 +120,9 @@ impl<'a> Token<'a> {
         } else {
             match token {
                 "if" => Token::If,
+                "as" => Token::As,
+                "mut" => Token::Mut,
+                "const" => Token::Const,
                 _ => {
                     // Attempt to parse as a number
                     if let Ok(num) = token.parse::<u64>() {
