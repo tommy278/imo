@@ -123,9 +123,9 @@ impl DebugSession {
                     .filter_map(|opt| opt.as_mut())  // Convert Vec<Option<T>> -> iterator of &mut T
                     .find(|wp| wp.target.address == *addr)
                     
-        {   
+        {
             // We get the new value
-            let new_value = match self.metadata.type_index.get(&wp_data.var.target_type_offset) {
+            let new_value = match self.metadata.type_index.get_with_offset(&wp_data.var.target_type_offset) {
                 Some(node) => node.dwarf_type.to_debug_value(&self.metadata.type_index, wp_data.target.address, self.pid, &self.process_map)?,
                 None => None
             };
@@ -221,7 +221,7 @@ impl DebugSession {
                 _ => return Ok(OperationResult::NotFound)
             };
 
-            let value = match self.metadata.type_index.get(&var.target_type_offset) {
+            let value = match self.metadata.type_index.get_with_offset(&var.target_type_offset) {
                 Some(node) => node.dwarf_type.to_debug_value(&self.metadata.type_index, address, self.pid, &self.process_map)?,
                 None => None
             };

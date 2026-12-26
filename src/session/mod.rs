@@ -568,7 +568,7 @@ impl DebugSession {
 
     /// Retrieves the size of a [`DebugVariable`] by getting the corresponding [`TypeCacheNode`], and calling [`DwarfType::get_byte_size()`]
     pub fn get_variable_size(&self, var: &DebugVariable) -> Option<u64> {
-        self.metadata.type_index.get(&var.target_type_offset)?
+        self.metadata.type_index.get_with_offset(&var.target_type_offset)?
             .dwarf_type.get_byte_size(&self.metadata.type_index)
     }
 

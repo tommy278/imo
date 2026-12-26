@@ -1,6 +1,7 @@
 pub mod cache_setup;
 pub mod error;
 pub mod utils;
+pub mod type_index;
 
 /*
  * Based on the 'simple.rs' example from the gimli project.
@@ -127,7 +128,7 @@ macro_rules! get_field {
 #[macro_export]
 macro_rules! get_type {
     ($type_index:expr, $offset:expr) => {
-        match $type_index.get($offset) {
+        match $type_index.get_with_offset($offset) {
             Some(field) => field,
             None => {
                 return Ok(Some(DebugValue::Err(format!(
@@ -222,7 +223,7 @@ pub enum DwarfType {
 }
 
 impl DwarfType {
-    pub fn get_byte_size(&self, type_index: &FxHashMap<usize, TypeCacheNode>) -> Option<u64> {
+    pub fn get_byte_size(&self, type_index: &type_index::TypeIndex) -> Option<u64> {
         match self {
             DwarfType::Base { byte_size, .. } => Some(*byte_size),
 
@@ -238,7 +239,7 @@ impl DwarfType {
                 count,
                 target_type_offset,
             } => {
-                let ty = type_index.get(target_type_offset)?;
+                let ty = type_index.get_with_offset(target_type_offset)?;
                 let resolved_size = ty.dwarf_type.get_byte_size(type_index)?;
 
                 Some(count * resolved_size)
@@ -265,7 +266,7 @@ impl DwarfType {
 
     pub fn to_debug_value(
         &self,
-        type_index: &FxHashMap<usize, TypeCacheNode>,
+        type_index: &type_index::TypeIndex,
         address: u64,
         pid: os::ProcessId,
         process_range: &ProcessMemoryMap,
@@ -340,12 +341,15 @@ impl DwarfType {
                 name,
                 target_type_offset,
             } => {
+                // Get the actual pointer
+                let raw_ptr = syscalls::peek_data(pid, address)?;
+                
                 if let Some(name) = name {
-                    let raw_data = syscalls::peek_data(pid, address)?;
+                    // Dereference the pointer if pointer matches known type
                     let ty = get_type!(type_index, target_type_offset);
                     let Some(val) = ty.dwarf_type.to_debug_value(
                         type_index,
-                        raw_data as u64,
+                        raw_ptr as u64,
                         pid,
                         process_range,
                     )?
@@ -377,8 +381,10 @@ impl DwarfType {
                             value: Box::new(val),
                         }));
                     }
+                    
+                    return Ok(Some(DebugValue::Pointer { ptr: raw_ptr as usize, type_offset: *target_type_offset }));
                 }
-                Ok(Some(DebugValue::Pointer { ptr: address as usize, type_offset: *target_type_offset }))
+                Ok(Some(DebugValue::Pointer { ptr: raw_ptr as usize, type_offset: *target_type_offset }))
             }
             // Array
             DwarfType::Array {
@@ -843,7 +849,7 @@ impl DwarfType {
                 let physical_fields: Vec<&StructField> = fields
                     .iter()
                     .filter(|field| {
-                        if let Some(ty) = type_index.get(&field.type_offset) {
+                        if let Some(ty) = type_index.get_with_offset(&field.type_offset) {
                             let Some(size) = ty.dwarf_type.get_byte_size(type_index) else {
                                 return false;
                             };
@@ -856,7 +862,7 @@ impl DwarfType {
 
                 if physical_fields.len() == 1 {
                     let single_field = physical_fields[0];
-                    let ty = type_index.get(&single_field.type_offset);
+                    let ty = type_index.get_with_offset(&single_field.type_offset);
 
                     if let Some(ty) = ty {
                         return ty.dwarf_type.to_debug_value(
@@ -1002,7 +1008,7 @@ impl DebugVariable {
         endian: RunTimeEndian,
         abi: &Abi,
         bytes: &[u8],
-        type_index: &FxHashMap<usize, TypeCacheNode>,
+        type_index: &type_index::TypeIndex,
         pid: os::ProcessId,
         process_range: &ProcessMemoryMap,
     ) -> Result<Option<u64>, VariableParseError> {
@@ -1038,7 +1044,7 @@ impl DebugVariable {
                         result = evaluation.resume_with_memory(value)?;
                     } else {
                         // NOTE: not sure how effectively this works because I cannot produce the case where the value does not have offset 0
-                        let Some(ty) = type_index.get(&offset) else {
+                        let Some(ty) = type_index.get_with_offset(&offset) else {
                             return Ok(None);
                         };
                         let Some(raw_value) = ty.dwarf_type.to_debug_value(
@@ -1162,7 +1168,7 @@ pub struct DebuggerMetadataCache {
     pub execution_scopes: Vec<ScopeCacheNode>,
 
     /// Global offset for all type layouts
-    pub type_index: FxHashMap<usize, TypeCacheNode>,
+    pub type_index: type_index::TypeIndex,
 
     pub base_addresses: gimli::BaseAddresses,
 

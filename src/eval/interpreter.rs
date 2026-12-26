@@ -107,11 +107,18 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             return Ok(target_val.index(index_val));
         }
         Node::Literal(var) => {
-            let param_result = session
-                .get_variable_with_name(var, ParamType::All)?
-                .unwrap_or(session.get_debug_func(var).unwrap());
+            // First try to find a variable with name
+            if let Ok(Some(variable)) = session.get_variable_with_name(var, ParamType::All) {
+                return Ok(variable);
+            }
 
-            Ok(param_result)
+            // If not possible then find a function with said name
+            if let Some(func) = session.get_debug_func(var) {
+                return Ok(func);
+            }
+
+            // If not possible then no match found
+            Err(EvalError::VariableNotFound(var.to_string()))
         }
         _ => todo!(),
     }

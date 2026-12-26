@@ -8,19 +8,20 @@ use crate::session::error;
 use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
-// Info needed to parse a variable into runtime value
+/// Info needed to parse a variable into runtime value
+#[derive(Debug)]
 pub struct VariableInfo {
     pub address: u64,
     pub type_offset: usize,
 }
 
 impl DebugSession {
+    // Turning into debug value implicitly dereferences pointer
     fn deref_ptr(&self, address: usize, offset: usize) -> Result<Option<DebugValue>, SystemError> {
-        let pointee_addr = os::syscalls::peek_data(self.pid, address as u64)?;
         let ty = get_type!(&self.metadata.type_index, &offset);
         ty.dwarf_type.to_debug_value(
             &self.metadata.type_index,
-            pointee_addr as u64,
+            address as u64,
             self.pid,
             &self.process_map,
         )
@@ -62,7 +63,13 @@ impl DebugSession {
             )
             .ok()??;
 
-        if let Some(ty) = self.metadata.type_index.get(&var.target_type_offset) {
+        // TODO: Remove upper portion for new api
+
+        if let Some(ty) = self
+            .metadata
+            .type_index
+            .get_with_offset(&var.target_type_offset)
+        {
             let result = ty
                 .dwarf_type
                 .to_debug_value(
@@ -109,6 +116,7 @@ impl DebugSession {
                 self.pid,
                 &self.process_map,
             )? {
+                println!("{:#x}", address);
                 return Ok(VariableInfo {
                     address,
                     type_offset: param.target_type_offset,
@@ -132,7 +140,11 @@ impl DebugSession {
     ) -> Result<Option<DebugValue>, error::VariableParseError> {
         let var_info = self.get_variable_info(name, included_type)?;
         // Resolve the variable's live value with address and current pid
-        if let Some(ty) = self.metadata.type_index.get(&var_info.type_offset) {
+        if let Some(ty) = self
+            .metadata
+            .type_index
+            .get_with_offset(&var_info.type_offset)
+        {
             let result = ty.dwarf_type.to_debug_value(
                 &self.metadata.type_index,
                 var_info.address,
