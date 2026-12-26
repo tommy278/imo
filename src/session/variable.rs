@@ -116,7 +116,6 @@ impl DebugSession {
                 self.pid,
                 &self.process_map,
             )? {
-                println!("{:#x}", address);
                 return Ok(VariableInfo {
                     address,
                     type_offset: param.target_type_offset,
@@ -145,6 +144,28 @@ impl DebugSession {
             .type_index
             .get_with_offset(&var_info.type_offset)
         {
+            let result = ty.dwarf_type.to_debug_value(
+                &self.metadata.type_index,
+                var_info.address,
+                self.pid,
+                &self.process_map,
+            )?;
+
+            return Ok(result);
+        }
+
+        unreachable!()
+    }
+
+    pub fn get_variable_with_name_and_type(
+        &self,
+        name: &str,
+        type_: &str,
+        included_type: ParamType,
+    ) -> Result<Option<DebugValue>, error::VariableParseError> {
+        let var_info = self.get_variable_info(name, included_type)?;
+
+        if let Some(ty) = self.metadata.type_index.get_with_name(type_) {
             let result = ty.dwarf_type.to_debug_value(
                 &self.metadata.type_index,
                 var_info.address,
@@ -384,6 +405,8 @@ impl DebugValue {
             _ => todo!(),
         }
     }
+
+    pub fn cast(&self, session: &DebugSession) -> DebugValue {}
 
     /// Transform Vec<DebugValue> to Vec<u8>
     pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {

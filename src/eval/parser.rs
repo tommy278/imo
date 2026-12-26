@@ -273,7 +273,6 @@ impl<'a> AST<'a> {
                     let _ = tokens.next();
 
                     let val_type = AST::parse_type(tokens)?;
-                    println!("{:?}", val_type);
                     value = Node::CastExpr {
                         value: Box::new(value),
                         val_type,
