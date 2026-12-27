@@ -208,7 +208,7 @@ impl Into<String> for WrapperKind {
 #[derive(Debug, Clone, PartialEq)]
 pub enum DebugValue {
     None,
-    Integer(i64),
+    Signed(i64),
     Unsigned(u64),
     Usize(u64),
     Isize(i64),
@@ -284,7 +284,7 @@ impl DebugValue {
     pub fn pos(&self) -> DebugValue {
         match self {
             Self::Unsigned(x) => Self::Unsigned(*x),
-            Self::Integer(x) => Self::Integer(*x),
+            Self::Signed(x) => Self::Signed(*x),
             Self::Usize(x) => Self::Usize(*x),
             Self::Isize(x) => Self::Isize(*x),
             _ => todo!("Cannot perform"),
@@ -293,9 +293,9 @@ impl DebugValue {
 
     pub fn neg(&self) -> DebugValue {
         match self {
-            Self::Unsigned(x) => Self::Integer(-(*x as i64) as i64),
-            Self::Integer(x) => Self::Unsigned(-*x as u64),
-            Self::Usize(x) => Self::Integer(-(*x as i64) as i64),
+            Self::Unsigned(x) => Self::Signed(-(*x as i64) as i64),
+            Self::Signed(x) => Self::Unsigned(-*x as u64),
+            Self::Usize(x) => Self::Signed(-(*x as i64) as i64),
             Self::Isize(x) => Self::Unsigned(-*x as u64),
             _ => todo!("Cannot perform"),
         }
@@ -305,13 +305,13 @@ impl DebugValue {
         match (self, val) {
             // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_add(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_add(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_add(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_add(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_add(b)),
 
             // Unsigned and Signed
-            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_add(b)),
-            (Self::Integer(a), Self::Unsigned(b)) => Self::Integer(a.wrapping_add(b as i64)),
+            (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_add(b)),
+            (Self::Signed(a), Self::Unsigned(b)) => Self::Signed(a.wrapping_add(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
@@ -319,13 +319,13 @@ impl DebugValue {
         match (self, val) {
             // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_sub(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_sub(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_sub(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_sub(b)),
 
             // Unsigned and Signed
-            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_sub(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_sub(b as i64)),
+            (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_sub(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_sub(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
@@ -333,13 +333,13 @@ impl DebugValue {
         match (self, val) {
             // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_mul(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_mul(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_mul(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_mul(b)),
 
             // Unsigned and Signed
-            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_mul(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_mul(b as i64)),
+            (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_mul(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_mul(b as i64)),
             _ => todo!("Cannot perform"),
         }
     }
@@ -347,13 +347,13 @@ impl DebugValue {
         match (self, val) {
             // Same types
             (Self::Unsigned(a), Self::Unsigned(b)) => Self::Unsigned(a.wrapping_div(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_div(b)),
             (Self::Usize(a), Self::Usize(b)) => Self::Usize(a.wrapping_div(b)),
             (Self::Isize(a), Self::Isize(b)) => Self::Isize(a.wrapping_div(b)),
 
             // Unsigned and Signed
-            (Self::Unsigned(a), Self::Integer(b)) => Self::Integer((*a as i64).wrapping_div(b)),
-            (Self::Integer(a), Self::Integer(b)) => Self::Integer(a.wrapping_div(b as i64)),
+            (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_div(b)),
+            (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_div(b as i64)),
 
             _ => todo!("Cannot perform"),
         }
@@ -406,7 +406,9 @@ impl DebugValue {
         }
     }
 
-    pub fn cast(&self, session: &DebugSession) -> DebugValue {}
+    pub fn cast(&self, session: &DebugSession) -> DebugValue {
+        todo!()
+    }
 
     /// Transform Vec<DebugValue> to Vec<u8>
     pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
@@ -414,7 +416,7 @@ impl DebugValue {
 
         for c in collection {
             match c {
-                DebugValue::Integer(num) => buffer.push(*num as u8),
+                DebugValue::Signed(num) => buffer.push(*num as u8),
                 DebugValue::Unsigned(num) => buffer.push(*num as u8),
                 _ => continue,
             }
@@ -427,7 +429,7 @@ impl DebugValue {
 impl fmt::Display for DebugValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DebugValue::Integer(int) => write!(f, "{}", int.blue()),
+            DebugValue::Signed(int) => write!(f, "{}", int.blue()),
             DebugValue::Unsigned(u) => write!(f, "{}", u.blue()),
             DebugValue::Usize(usize) => write!(f, "{}", usize.blue()),
             DebugValue::Isize(isize) => write!(f, "{}", isize.blue()),

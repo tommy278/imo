@@ -278,6 +278,7 @@ impl DwarfType {
                 byte_size,
             } => {
                 let raw_data = syscalls::peek_data(pid, address)?;
+                println!("{}", name);
 
                 if name == "usize" {
                     return Ok(Some(DebugValue::Usize(raw_data as u64)));
@@ -308,11 +309,11 @@ impl DwarfType {
 
                     // Signed integers
                     5 => match byte_size {
-                        1 => Ok(Some(DebugValue::Integer((raw_data as i8) as i64))),
-                        2 => Ok(Some(DebugValue::Integer((raw_data as i16) as i64))),
-                        4 => Ok(Some(DebugValue::Integer((raw_data as i32) as i64))),
-                        8 => Ok(Some(DebugValue::Integer(raw_data))),
-                        _ => Ok(Some(DebugValue::Integer(raw_data))),
+                        1 => Ok(Some(DebugValue::Signed((raw_data as i8) as i64))),
+                        2 => Ok(Some(DebugValue::Signed((raw_data as i16) as i64))),
+                        4 => Ok(Some(DebugValue::Signed((raw_data as i32) as i64))),
+                        8 => Ok(Some(DebugValue::Signed(raw_data))),
+                        _ => Ok(Some(DebugValue::Signed(raw_data))),
                     },
 
                     // Unsigned integers
@@ -1058,7 +1059,7 @@ impl DebugVariable {
                         };
 
                         let value = match raw_value {
-                            DebugValue::Integer(int) => gimli::Value::I64(int),
+                            DebugValue::Signed(int) => gimli::Value::I64(int),
                             DebugValue::Unsigned(unsigned) => gimli::Value::U64(unsigned),
                             _ => unreachable!(),
                         };
