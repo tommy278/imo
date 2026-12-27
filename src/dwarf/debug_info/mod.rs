@@ -281,9 +281,9 @@ impl DwarfType {
                 println!("{}", name);
 
                 if name == "usize" {
-                    return Ok(Some(DebugValue::Usize(raw_data as u64)));
+                    return Ok(Some(DebugValue::Unsigned(raw_data as u64)));
                 } else if name == "isize" {
-                    return Ok(Some(DebugValue::Isize(raw_data)));
+                    return Ok(Some(DebugValue::Signed(raw_data)));
                 }
                 match encoding {
                     // Boolean
@@ -573,7 +573,7 @@ impl DwarfType {
                             heap_pointer_value,
                             cap,
                         }),
-                        Some(DebugValue::Usize(len)),
+                        Some(DebugValue::Unsigned(len)),
                     ) = (buf, len)
                     {
                         // Len greater than cap is a sign that it might be garbage value
@@ -614,8 +614,8 @@ impl DwarfType {
                             heap_pointer_value,
                             cap,
                         }),
-                        Some(DebugValue::Usize(len)),
-                        Some(DebugValue::Usize(head)),
+                        Some(DebugValue::Unsigned(len)),
+                        Some(DebugValue::Unsigned(head)),
                     ) = (buf, len, head)
                     {
                         if len > cap || cap > MAX_ALLOCATION_SIZE || len > MAX_ALLOCATION_SIZE {
@@ -799,7 +799,7 @@ impl DwarfType {
                     let capacity =
                         get_value!(fields, type_index, "cap", address, pid, process_range);
 
-                    if let (Some(DebugValue::Pointer { ptr, ..}), Some(DebugValue::Usize(cap))) =
+                    if let (Some(DebugValue::Pointer { ptr, ..}), Some(DebugValue::Unsigned(cap))) =
                         (heap_pointer, capacity)
                     {
                         return Ok(Some(DebugValue::RawVecInner {
@@ -831,10 +831,10 @@ impl DwarfType {
                         get_value!(fields, type_index, "items", address, pid, process_range);
 
                     if let (
-                        Some(DebugValue::Usize(bucket_mask)),
+                        Some(DebugValue::Unsigned(bucket_mask)),
                         Some(DebugValue::Pointer{ptr: ctrl, ..}),
-                        Some(DebugValue::Usize(growth_left)),
-                        Some(DebugValue::Usize(items)),
+                        Some(DebugValue::Unsigned(growth_left)),
+                        Some(DebugValue::Unsigned(items)),
                     ) = (bucket_mask, ctrl, growth_left, items)
                     {
                         return Ok(Some(DebugValue::RawTableInner {
@@ -900,7 +900,7 @@ impl DwarfType {
                     let ptr = &values[0].value;
                     let len = &values[1].value;
 
-                    if let (DebugValue::Pointer{ ptr, .. }, DebugValue::Usize(len)) = (ptr, len) {
+                    if let (DebugValue::Pointer{ ptr, .. }, DebugValue::Unsigned(len)) = (ptr, len) {
                         // Pointing at NULL, probably not initialized
                         if *ptr == 0x0 || *len > MAX_ALLOCATION_SIZE {
                             return Ok(Some(DebugValue::InvalidAddress));
