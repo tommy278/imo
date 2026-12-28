@@ -462,11 +462,21 @@ impl DebugValue {
         match self {
             Self::Signed(x) => Some(*x as u64),
             Self::Unsigned(x) => Some(*x),
+            Self::Char(x) => Some(*x as u64),
+            Self::Boolean(x) => Some(*x as u64),
+            _ => None,
+        }
+    }
+
+    fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Float(x) => Some(*x as f64),
             _ => None,
         }
     }
 
     pub fn cast(&self, session: &DebugSession, type_: VariableType) -> DebugValue {
+        // Casting from signed / unsigned
         if let Some(val) = self.as_u64() {
             match type_ {
                 VariableType::Primitive(prim) => match prim {
@@ -493,12 +503,33 @@ impl DebugValue {
                     Primitive::I64 => return DebugValue::Signed(val as i64),
                     Primitive::Isize => return DebugValue::Signed(val as i64),
 
+                    Primitive::F32 => return DebugValue::Float(val as f32 as f64),
+                    Primitive::F64 => return DebugValue::Float(val as f64),
+
                     _ => unreachable!(),
                 },
+
+                // Unsigned / Signed to pointer
                 _ => todo!(),
             };
         }
-        // TODO: Handle floats and pointers
+
+        // Casting from float
+
+        if let Some(val) = self.as_f64() {
+            match type_ {
+                VariableType::Primitive(prim) => match prim {
+                    Primitive::Boolean => return DebugValue::Boolean(val != 0.0),
+                    Primitive::F32 => return DebugValue::Float(val as f32 as f64),
+                    Primitive::F64 => return DebugValue::Float(val as f64),
+                    _ => todo!(),
+                },
+                // Float to pointer
+                _ => todo!(),
+            }
+        }
+        // TODO: Handle Boolean, floats and pointers
+        // Boolean needs to be handled again for floats
         todo!()
     }
 
