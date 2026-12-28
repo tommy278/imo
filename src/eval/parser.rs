@@ -1,5 +1,6 @@
 use crate::eval::lexer::{Lexer, Token};
 use crate::eval::{TokenConversionError, TokenConverter};
+use crate::session::variable::{Primitive, VariableType};
 
 #[derive(Debug, Copy, Clone)]
 pub enum UnaryOperator {
@@ -44,7 +45,7 @@ impl<'a> TokenConverter for Token<'_> {
 }
 
 #[derive(Debug, Clone)]
-enum ValueType<'a> {
+pub enum ValueType<'a> {
     /// Base types like standard i32, u32, or custom types like Foo
     Base(&'a str),
 
@@ -53,6 +54,15 @@ enum ValueType<'a> {
 
     /// Pointer type like *const i32
     ConstPtr(&'a str),
+}
+
+impl<'a> ValueType<'a> {
+    pub fn to_variable_type(&self) -> Option<VariableType<'a>> {
+        match self {
+            ValueType::Base(prim) => Some(VariableType::Primitive(Primitive::from_str(prim)?)),
+            _ => todo!(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

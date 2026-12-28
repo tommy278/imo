@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::dwarf::debug_info::ParamType;
-use crate::eval::parser::{BinaryOperator, Location, Node, Stmt, UnaryOperator, AST};
+use crate::eval::parser::{BinaryOperator, Location, Node, Stmt, UnaryOperator, ValueType, AST};
 use crate::session::{
     error::VariableParseError, operations::OperationResult, variable::DebugValue, DebugSession,
 };
@@ -105,6 +105,18 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             let index_val = eval_expr(session, index)?;
 
             return Ok(target_val.index(index_val));
+        }
+        Node::CastExpr {
+            value: node_value,
+            val_type,
+        } => {
+            let value = eval_expr(session, node_value)?;
+
+            if let Some(type_) = ValueType::to_variable_type(val_type) {
+                return Ok(value.cast(session, type_));
+            }
+
+            todo!("Not implemented yet")
         }
         Node::Literal(var) => {
             // First try to find a variable with name

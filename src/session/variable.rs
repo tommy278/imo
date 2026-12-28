@@ -8,6 +8,73 @@ use crate::session::error;
 use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
+#[derive(Debug)]
+pub enum Primitive {
+    Char,
+    Boolean,
+    U8,
+    U16,
+    U32,
+    U64,
+    Usize,
+    I8,
+    I16,
+    I32,
+    I64,
+    Isize,
+    F32,
+    F64,
+}
+
+impl Primitive {
+    pub fn from_str(type_str: &str) -> Option<Self> {
+        match type_str {
+            "char" => Some(Self::Char),
+            "bool" => Some(Self::Boolean),
+
+            "u8" => Some(Self::U8),
+            "u16" => Some(Self::U16),
+            "u32" => Some(Self::U32),
+            "u64" => Some(Self::U64),
+            "usize" => Some(Self::Usize),
+
+            "i8" => Some(Self::I8),
+            "i16" => Some(Self::I16),
+            "i32" => Some(Self::I32),
+            "i64" => Some(Self::I64),
+            "isize" => Some(Self::Isize),
+
+            "f32" => Some(Self::F32),
+            "f64" => Some(Self::F64),
+
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum PtrType<'a> {
+    Primitive(Primitive),
+    Custom(&'a str),
+}
+
+impl<'a> PtrType<'a> {
+    pub fn from_str(type_str: &'a str) -> Self {
+        if let Some(prim) = Primitive::from_str(type_str) {
+            return PtrType::Primitive(prim);
+        }
+
+        PtrType::Custom(type_str)
+    }
+}
+
+#[derive(Debug)]
+pub enum VariableType<'a> {
+    Primitive(Primitive),
+    MutPtr(PtrType<'a>),
+    ConstPtr(PtrType<'a>),
+}
+
 /// Info needed to parse a variable into runtime value
 #[derive(Debug)]
 pub struct VariableInfo {
@@ -391,7 +458,47 @@ impl DebugValue {
         }
     }
 
-    pub fn cast(&self, session: &DebugSession) -> DebugValue {
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            Self::Signed(x) => Some(*x as u64),
+            Self::Unsigned(x) => Some(*x),
+            _ => None,
+        }
+    }
+
+    pub fn cast(&self, session: &DebugSession, type_: VariableType) -> DebugValue {
+        if let Some(val) = self.as_u64() {
+            match type_ {
+                VariableType::Primitive(prim) => match prim {
+                    Primitive::Boolean => {
+                        return DebugValue::Boolean(val != 0);
+                    }
+                    Primitive::Char => {
+                        if 0 <= val && val <= u8::MAX as u64 {
+                            return DebugValue::Char(val as u8 as char);
+                        }
+
+                        todo!("Handle case")
+                    }
+
+                    Primitive::U8 => return DebugValue::Unsigned(val as u8 as u64),
+                    Primitive::U16 => return DebugValue::Unsigned(val as u16 as u64),
+                    Primitive::U32 => return DebugValue::Unsigned(val as u32 as u64),
+                    Primitive::U64 => return DebugValue::Unsigned(val),
+                    Primitive::Usize => return DebugValue::Unsigned(val),
+
+                    Primitive::I8 => return DebugValue::Signed(val as i8 as i64),
+                    Primitive::I16 => return DebugValue::Signed(val as i16 as i64),
+                    Primitive::I32 => return DebugValue::Signed(val as i32 as i64),
+                    Primitive::I64 => return DebugValue::Signed(val as i64),
+                    Primitive::Isize => return DebugValue::Signed(val as i64),
+
+                    _ => unreachable!(),
+                },
+                _ => todo!(),
+            };
+        }
+        // TODO: Handle floats and pointers
         todo!()
     }
 
