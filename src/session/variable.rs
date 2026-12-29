@@ -453,7 +453,17 @@ impl DebugValue {
                 return session.get_debug_func(func_name).unwrap();
             }
             Self::Function { .. } => return self.clone(),
-            Self::Pointer { .. } => DebugValue::Err("Invalid operation".to_string()),
+            Self::Pointer { ptr, type_offset } => {
+                // Connot reference further
+                if *ptr == ctx.address as usize && *type_offset == ctx.type_offset {
+                    return Self::Err("Cannot dereference value not in memory".to_string());
+                }
+
+                Self::Pointer {
+                    ptr: ctx.address as usize,
+                    type_offset: ctx.type_offset,
+                }
+            }
             _ => Self::Pointer {
                 ptr: ctx.address as usize,
                 type_offset: ctx.type_offset,
