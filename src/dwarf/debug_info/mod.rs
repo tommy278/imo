@@ -388,9 +388,10 @@ impl DwarfType {
                         }));
                     }
                     
-                    return Ok(Some(DebugValue::Pointer { ptr: raw_ptr as usize, type_offset: *target_type_offset }));
+                    return Ok(Some(DebugValue::Pointer { name: name.to_string(), ptr: raw_ptr as usize, type_offset: *target_type_offset }));
                 }
-                Ok(Some(DebugValue::Pointer { ptr: raw_ptr as usize, type_offset: *target_type_offset }))
+
+                unreachable!()
             }
             // Array
             DwarfType::Array {

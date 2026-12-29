@@ -24,6 +24,7 @@ impl EvalContext {
     pub fn upd_from_var_info(&mut self, info: &VariableInfo) {
         self.address = info.address;
         self.type_offset = info.type_offset;
+        self.name = info.name.clone();
     }
 }
 
@@ -36,6 +37,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             let mut ctx = EvalContext::default();
             let res = eval_expr(session, variable, &mut ctx)?;
             println!("{:?}", res);
+            println!("{:?}", ctx.name);
             return Ok(EvaluateResult::Print(res));
         }
         Stmt::Break {
@@ -72,7 +74,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
     }
 }
 
-/// Base evalutor for all expressions
+/// Base evaluator for all expressions
 pub fn eval_expr<'a>(
     session: &mut DebugSession,
     node: &Node<'a>,
@@ -88,7 +90,6 @@ pub fn eval_expr<'a>(
                 UnaryOperator::Neg => return Ok(child_val.neg()),
                 UnaryOperator::Deref => return Ok(child_val.deref(session)),
                 UnaryOperator::Ref => return Ok(child_val.reference(session, ctx)),
-                _ => unreachable!(),
             }
         }
         Node::BinaryExpr { op, lhs, rhs } => {

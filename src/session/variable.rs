@@ -62,6 +62,7 @@ pub enum VariableType<'a> {
 /// Info needed to parse a variable into runtime value
 #[derive(Default)]
 pub struct VariableInfo {
+    pub name: Vec<Box<str>>,
     pub address: u64,
     pub type_offset: usize,
 }
@@ -167,10 +168,25 @@ impl DebugSession {
                 self.pid,
                 &self.process_map,
             )? {
-                return Ok(VariableInfo {
-                    address,
-                    type_offset: param.target_type_offset,
-                });
+                if let Some(ty) = self
+                    .metadata
+                    .type_index
+                    .get_with_offset(&param.target_type_offset)
+                {
+                    let normalized = ty
+                        .dwarf_type
+                        .get_name()
+                        .split_whitespace()
+                        .map(|s| s.into())
+                        .collect();
+
+                    return Ok(VariableInfo {
+                        name: normalized,
+                        address,
+                        type_offset: param.target_type_offset,
+                    });
+                }
+                unreachable!()
             } else {
                 return Err(error::VariableParseError::Address);
             };
@@ -193,7 +209,6 @@ impl DebugSession {
             .type_index
             .get_with_offset(&var_info.type_offset)
         {
-            println!("TYPE: {:?}", ty);
             let result = ty.dwarf_type.to_debug_value(
                 &self.metadata.type_index,
                 var_info.address,
@@ -268,6 +283,7 @@ pub enum DebugValue {
     FilePathBuf(String),
     Boolean(bool),
     Pointer {
+        name: String,
         ptr: usize,
         type_offset: usize,
     },
@@ -437,7 +453,9 @@ impl DebugValue {
     }
     pub fn deref(&self, session: &DebugSession) -> DebugValue {
         match self {
-            Self::Pointer { ptr, type_offset } => {
+            Self::Pointer {
+                ptr, type_offset, ..
+            } => {
                 let val = session.deref_ptr(*ptr, *type_offset);
                 return val.unwrap().unwrap();
             }
@@ -456,27 +474,38 @@ impl DebugValue {
             _ => todo!(),
         }
     }
-    pub fn reference(&self, session: &DebugSession, ctx: &VariableInfo) -> DebugValue {
+    pub fn reference(&self, session: &DebugSession, ctx: &mut VariableInfo) -> DebugValue {
         match self {
             Self::FnPointer { func_name, .. } => {
                 return session.get_debug_func(func_name).unwrap();
             }
             Self::Function { .. } => return self.clone(),
-            Self::Pointer { ptr, type_offset } => {
+            Self::Pointer {
+                ptr,
+                type_offset,
+                name,
+            } => {
                 // Connot reference further
                 if *ptr == ctx.address as usize && *type_offset == ctx.type_offset {
                     return Self::Err("Cannot dereference value not in memory".to_string());
                 }
 
+                ctx.name.insert(0, "*mut ".into());
+
                 Self::Pointer {
                     ptr: ctx.address as usize,
                     type_offset: ctx.type_offset,
+                    name: ctx.name.concat(),
                 }
             }
-            _ => Self::Pointer {
-                ptr: ctx.address as usize,
-                type_offset: ctx.type_offset,
-            },
+            _ => {
+                ctx.name.insert(0, "*mut ".into());
+                Self::Pointer {
+                    ptr: ctx.address as usize,
+                    type_offset: ctx.type_offset,
+                    name: ctx.name.concat(),
+                }
+            }
         }
     }
 
@@ -549,35 +578,37 @@ impl DebugValue {
             }
         }
 
-        match self {
-            // Pointer to Pointer
-            Self::Pointer { ptr, type_offset } => match type_ {
-                VariableType::MutPtr(name) => {
-                    let target_offset = session
-                        .metadata
-                        .type_index
-                        .get_offset_with_name(name)
-                        .unwrap();
-                    return Self::Pointer {
-                        ptr: *ptr,
-                        type_offset: *target_offset,
-                    };
-                }
-                VariableType::ConstPtr(name) => {
-                    let target_offset = session
-                        .metadata
-                        .type_index
-                        .get_offset_with_name(name)
-                        .unwrap();
-                    return Self::Pointer {
-                        ptr: *ptr,
-                        type_offset: *target_offset,
-                    };
-                }
-                _ => todo!(),
-            },
-            _ => todo!(),
-        }
+        todo!()
+
+        // match self {
+        //     // Pointer to Pointer
+        //     Self::Pointer { ptr, type_offset } => match type_ {
+        //         VariableType::MutPtr(name) => {
+        //             let target_offset = session
+        //                 .metadata
+        //                 .type_index
+        //                 .get_offset_with_name(name)
+        //                 .unwrap();
+        //             return Self::Pointer {
+        //                 ptr: *ptr,
+        //                 type_offset: *target_offset,
+        //             };
+        //         }
+        //         VariableType::ConstPtr(name) => {
+        //             let target_offset = session
+        //                 .metadata
+        //                 .type_index
+        //                 .get_offset_with_name(name)
+        //                 .unwrap();
+        //             return Self::Pointer {
+        //                 ptr: *ptr,
+        //                 type_offset: *target_offset,
+        //             };
+        //         }
+        //         _ => todo!(),
+        //     },
+        //     _ => todo!(),
+        // }
     }
 
     /// Transform Vec<DebugValue> to Vec<u8>
@@ -612,8 +643,8 @@ impl fmt::Display for DebugValue {
                 write!(f, "{}(\"{}\")", "PathBuf".bright_yellow(), path_buf.green(),)
             }
             DebugValue::Boolean(bool) => write!(f, "{}", bool.yellow()),
-            DebugValue::Pointer { ptr, .. } => {
-                write!(f, "{:#x}", ptr.bright_blue())?;
+            DebugValue::Pointer { name, ptr, .. } => {
+                write!(f, "{} {:#x}", name, ptr.bright_blue())?;
                 Ok(())
             }
             DebugValue::None => write!(f, "{}", "None".blue()),
