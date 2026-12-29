@@ -350,6 +350,7 @@ impl DebugValue {
         match self {
             Self::Unsigned(x) => Self::Unsigned(*x),
             Self::Signed(x) => Self::Signed(*x),
+            Self::Float(x) => Self::Float(*x),
             _ => todo!("Cannot perform"),
         }
     }
@@ -358,6 +359,7 @@ impl DebugValue {
         match self {
             Self::Unsigned(x) => Self::Signed(-(*x as i64) as i64),
             Self::Signed(x) => Self::Unsigned(-*x as u64),
+            Self::Float(x) => Self::Float(-*x),
             _ => todo!("Cannot perform"),
         }
     }
@@ -371,6 +373,9 @@ impl DebugValue {
             // Unsigned and Signed
             (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_add(b)),
             (Self::Signed(a), Self::Unsigned(b)) => Self::Signed(a.wrapping_add(b as i64)),
+
+            // Floats
+            (Self::Float(a), Self::Float(b)) => Self::Float(a + b),
             _ => todo!("Cannot perform"),
         }
     }
@@ -383,6 +388,10 @@ impl DebugValue {
             // Unsigned and Signed
             (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_sub(b)),
             (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_sub(b as i64)),
+
+            // Floats
+            (Self::Float(a), Self::Float(b)) => Self::Float(a - b),
+
             _ => todo!("Cannot perform"),
         }
     }
@@ -395,6 +404,10 @@ impl DebugValue {
             // Unsigned and Signed
             (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_mul(b)),
             (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_mul(b as i64)),
+
+            // Floats
+            (Self::Float(a), Self::Float(b)) => Self::Float(a * b),
+
             _ => todo!("Cannot perform"),
         }
     }
@@ -407,6 +420,9 @@ impl DebugValue {
             // Unsigned and Signed
             (Self::Unsigned(a), Self::Signed(b)) => Self::Signed((*a as i64).wrapping_div(b)),
             (Self::Signed(a), Self::Signed(b)) => Self::Signed(a.wrapping_div(b as i64)),
+
+            // Floats
+            (Self::Float(a), Self::Float(b)) => Self::Float(a / b),
 
             _ => todo!("Cannot perform"),
         }
@@ -458,7 +474,7 @@ impl DebugValue {
         }
     }
 
-    fn as_u64(&self) -> Option<u64> {
+    pub fn as_u64(&self) -> Option<u64> {
         match self {
             Self::Signed(x) => Some(*x as u64),
             Self::Unsigned(x) => Some(*x),
@@ -488,7 +504,7 @@ impl DebugValue {
                             return DebugValue::Char(val as u8 as char);
                         }
 
-                        todo!("Handle case")
+                        return DebugValue::Err("Value cannot be casted as a char".to_string());
                     }
 
                     Primitive::U8 => return DebugValue::Unsigned(val as u8 as u64),
@@ -505,8 +521,6 @@ impl DebugValue {
 
                     Primitive::F32 => return DebugValue::Float(val as f32 as f64),
                     Primitive::F64 => return DebugValue::Float(val as f64),
-
-                    _ => unreachable!(),
                 },
 
                 // Unsigned / Signed to pointer
