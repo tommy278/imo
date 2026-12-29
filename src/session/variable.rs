@@ -53,26 +53,10 @@ impl Primitive {
 }
 
 #[derive(Debug)]
-pub enum PtrType<'a> {
-    Primitive(Primitive),
-    Custom(&'a str),
-}
-
-impl<'a> PtrType<'a> {
-    pub fn from_str(type_str: &'a str) -> Self {
-        if let Some(prim) = Primitive::from_str(type_str) {
-            return PtrType::Primitive(prim);
-        }
-
-        PtrType::Custom(type_str)
-    }
-}
-
-#[derive(Debug)]
 pub enum VariableType<'a> {
     Primitive(Primitive),
-    MutPtr(PtrType<'a>),
-    ConstPtr(PtrType<'a>),
+    MutPtr(&'a str),
+    ConstPtr(&'a str),
 }
 
 /// Info needed to parse a variable into runtime value
@@ -209,6 +193,7 @@ impl DebugSession {
             .type_index
             .get_with_offset(&var_info.type_offset)
         {
+            println!("TYPE: {:?}", ty);
             let result = ty.dwarf_type.to_debug_value(
                 &self.metadata.type_index,
                 var_info.address,
@@ -544,9 +529,36 @@ impl DebugValue {
                 _ => todo!(),
             }
         }
-        // TODO: Handle Boolean, floats and pointers
-        // Boolean needs to be handled again for floats
-        todo!()
+
+        match self {
+            // Pointer to Pointer
+            Self::Pointer { ptr, type_offset } => match type_ {
+                VariableType::MutPtr(name) => {
+                    let target_offset = session
+                        .metadata
+                        .type_index
+                        .get_offset_with_name(name)
+                        .unwrap();
+                    return Self::Pointer {
+                        ptr: *ptr,
+                        type_offset: *target_offset,
+                    };
+                }
+                VariableType::ConstPtr(name) => {
+                    let target_offset = session
+                        .metadata
+                        .type_index
+                        .get_offset_with_name(name)
+                        .unwrap();
+                    return Self::Pointer {
+                        ptr: *ptr,
+                        type_offset: *target_offset,
+                    };
+                }
+                _ => todo!(),
+            },
+            _ => todo!(),
+        }
     }
 
     /// Transform Vec<DebugValue> to Vec<u8>

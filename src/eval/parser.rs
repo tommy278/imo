@@ -60,7 +60,8 @@ impl<'a> ValueType<'a> {
     pub fn to_variable_type(&self) -> Option<VariableType<'a>> {
         match self {
             ValueType::Base(prim) => Some(VariableType::Primitive(Primitive::from_str(prim)?)),
-            _ => todo!(),
+            ValueType::MutPtr(ptr) => Some(VariableType::MutPtr(ptr)),
+            ValueType::ConstPtr(ptr) => Some(VariableType::ConstPtr(ptr)),
         }
     }
 }

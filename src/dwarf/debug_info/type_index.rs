@@ -23,8 +23,12 @@ impl TypeIndex {
         self.offset_to_type.get(offset)
     }
 
+    pub fn get_offset_with_name(&self, name: &str) -> Option<&usize> {
+        self.str_to_offset.get(name)
+    }
+
     pub fn get_with_name(&self, name: &str) -> Option<&TypeCacheNode> {
-        let offset = self.str_to_offset.get(name)?;
+        let offset = self.get_offset_with_name(name)?;
         self.get_with_offset(offset)
     }
 }
