@@ -278,7 +278,6 @@ impl DwarfType {
                 byte_size,
             } => {
                 let raw_data = syscalls::peek_data(pid, address)?;
-                println!("{}", name);
 
                 if name == "usize" {
                     return Ok(Some(DebugValue::Unsigned(raw_data as u64)));
