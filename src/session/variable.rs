@@ -76,7 +76,7 @@ pub enum VariableType<'a> {
 }
 
 /// Info needed to parse a variable into runtime value
-#[derive(Debug)]
+#[derive(Default)]
 pub struct VariableInfo {
     pub address: u64,
     pub type_offset: usize,
@@ -199,12 +199,10 @@ impl DebugSession {
 
     /// Get the value of a variable with the given name
     /// Requires current scope to evaluate the value
-    pub fn get_variable_with_name(
+    pub fn get_variable_with_info(
         &self,
-        name: &str,
-        included_type: ParamType,
+        var_info: &VariableInfo,
     ) -> Result<Option<DebugValue>, error::VariableParseError> {
-        let var_info = self.get_variable_info(name, included_type)?;
         // Resolve the variable's live value with address and current pid
         if let Some(ty) = self
             .metadata
@@ -464,13 +462,16 @@ impl DebugValue {
             _ => todo!(),
         }
     }
-    pub fn reference(&self, session: &DebugSession) -> DebugValue {
+    pub fn reference(&self, session: &DebugSession, ctx: &VariableInfo) -> DebugValue {
         match self {
             Self::FnPointer { func_name, .. } => {
                 return session.get_debug_func(func_name).unwrap();
             }
             Self::Function { .. } => return self.clone(),
-            _ => todo!(),
+            _ => Self::Pointer {
+                ptr: ctx.address as usize,
+                type_offset: ctx.type_offset,
+            },
         }
     }
 
@@ -500,7 +501,7 @@ impl DebugValue {
                         return DebugValue::Boolean(val != 0);
                     }
                     Primitive::Char => {
-                        if 0 <= val && val <= u8::MAX as u64 {
+                        if val <= u8::MAX as u64 {
                             return DebugValue::Char(val as u8 as char);
                         }
 

@@ -3,7 +3,10 @@ use std::path::Path;
 use crate::dwarf::debug_info::ParamType;
 use crate::eval::parser::{BinaryOperator, Location, Node, Stmt, UnaryOperator, ValueType, AST};
 use crate::session::{
-    error::VariableParseError, operations::OperationResult, variable::DebugValue, DebugSession,
+    error::VariableParseError,
+    operations::OperationResult,
+    variable::{DebugValue, VariableInfo},
+    DebugSession,
 };
 
 #[derive(Debug)]
@@ -15,13 +18,23 @@ pub enum EvaluateResult {
     Print(DebugValue),
 }
 
+pub type EvalContext = VariableInfo;
+
+impl EvalContext {
+    pub fn upd_from_var_info(&mut self, info: &VariableInfo) {
+        self.address = info.address;
+        self.type_offset = info.type_offset;
+    }
+}
+
 pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateResult, EvalError> {
     match &ast.stmt {
         Stmt::Print {
             variable,
             condition,
         } => {
-            let res = eval_expr(session, variable)?;
+            let mut ctx = EvalContext::default();
+            let res = eval_expr(session, variable, &mut ctx)?;
             println!("{:?}", res);
             return Ok(EvaluateResult::Print(res));
         }
@@ -60,23 +73,27 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
 }
 
 /// Base evalutor for all expressions
-pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<DebugValue, EvalError> {
+pub fn eval_expr<'a>(
+    session: &mut DebugSession,
+    node: &Node<'a>,
+    ctx: &mut EvalContext,
+) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
         Node::UnaryExpr { op, child } => {
-            let child_val = eval_expr(session, child)?;
+            let child_val = eval_expr(session, child, ctx)?;
 
             match op {
                 UnaryOperator::Pos => return Ok(child_val.pos()),
                 UnaryOperator::Neg => return Ok(child_val.neg()),
                 UnaryOperator::Deref => return Ok(child_val.deref(session)),
-                UnaryOperator::Ref => return Ok(child_val.reference(session)),
+                UnaryOperator::Ref => return Ok(child_val.reference(session, ctx)),
                 _ => unreachable!(),
             }
         }
         Node::BinaryExpr { op, lhs, rhs } => {
-            let lhv = eval_expr(session, lhs)?;
-            let rhv = eval_expr(session, rhs)?;
+            let lhv = eval_expr(session, lhs, ctx)?;
+            let rhv = eval_expr(session, rhs, ctx)?;
 
             match op {
                 BinaryOperator::Add => {
@@ -95,14 +112,14 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             }
         }
         Node::StructFieldExpr { target, field } => {
-            let target_val = eval_expr(session, target)?;
-            let field_val = eval_field(session, field)?;
+            let target_val = eval_expr(session, target, ctx)?;
+            let field_val = eval_field(session, field, ctx)?;
 
             return Ok(target_val.access_field(field_val));
         }
         Node::ArrayIndexExpr { target, index } => {
-            let target_val = eval_expr(session, target)?;
-            let index_val = eval_expr(session, index)?;
+            let target_val = eval_expr(session, target, ctx)?;
+            let index_val = eval_expr(session, index, ctx)?;
 
             return Ok(target_val.index(index_val));
         }
@@ -110,7 +127,7 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
             value: node_value,
             val_type,
         } => {
-            let value = eval_expr(session, node_value)?;
+            let value = eval_expr(session, node_value, ctx)?;
 
             if let Some(type_) = ValueType::to_variable_type(val_type) {
                 return Ok(value.cast(session, type_));
@@ -120,7 +137,10 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
         }
         Node::Literal(var) => {
             // First try to find a variable with name
-            if let Ok(Some(variable)) = session.get_variable_with_name(var, ParamType::All) {
+            if let Ok(info) = session.get_variable_info(var, ParamType::All) {
+                ctx.upd_from_var_info(&info);
+
+                let variable = session.get_variable_with_info(&info).unwrap().unwrap();
                 return Ok(variable);
             }
 
@@ -140,22 +160,20 @@ pub fn eval_expr<'a>(session: &mut DebugSession, node: &Node<'a>) -> Result<Debu
 pub fn eval_field<'a>(
     session: &mut DebugSession,
     node: &Node<'a>,
+    ctx: &mut EvalContext,
 ) -> Result<DebugValue, EvalError> {
     match node {
         Node::Literal(var) => {
-            let param_result = session
-                .get_variable_with_name(var, ParamType::All)?
-                .unwrap_or_else(|| DebugValue::StringSlice(var.to_string()));
+            if let Ok(info) = session.get_variable_info(var, ParamType::All) {
+                ctx.upd_from_var_info(&info);
 
-            Ok(param_result)
-        }
-        Node::StructFieldExpr { target, field } => {
-            let target_val = eval_expr(session, target)?;
-            let field_val = eval_field(session, field)?;
+                let variable = session.get_variable_with_info(&info).unwrap().unwrap();
+                return Ok(variable);
+            }
 
-            return Ok(target_val.access_field(field_val));
+            Ok(DebugValue::StringSlice(var.to_string()))
         }
-        _ => eval_expr(session, node),
+        _ => eval_expr(session, node, ctx),
     }
 }
 
