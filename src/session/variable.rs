@@ -277,6 +277,9 @@ pub enum DebugValue {
     PointerWrapper {
         kind: WrapperKind,
         value: Box<DebugValue>,
+
+        ptr: usize,
+        type_offset: usize,
     },
     HashMap {
         entries: Vec<(DebugValue, DebugValue)>,
@@ -435,6 +438,12 @@ impl DebugValue {
     pub fn deref(&self, session: &DebugSession) -> DebugValue {
         match self {
             Self::Pointer { ptr, type_offset } => {
+                let val = session.deref_ptr(*ptr, *type_offset);
+                return val.unwrap().unwrap();
+            }
+            Self::PointerWrapper {
+                ptr, type_offset, ..
+            } => {
                 let val = session.deref_ptr(*ptr, *type_offset);
                 return val.unwrap().unwrap();
             }
@@ -674,7 +683,7 @@ impl fmt::Display for DebugValue {
 
                 Ok(())
             }
-            DebugValue::PointerWrapper { kind, value } => {
+            DebugValue::PointerWrapper { kind, value, .. } => {
                 let name: String = (*kind).into();
                 write!(f, "{}({})", name.cyan(), value.magenta())
             }

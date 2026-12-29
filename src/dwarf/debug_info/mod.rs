@@ -365,6 +365,8 @@ impl DwarfType {
                         return Ok(Some(DebugValue::PointerWrapper {
                             kind: WrapperKind::Box,
                             value: Box::new(val),
+                            ptr: raw_ptr as usize,
+                            type_offset: *target_type_offset,
                         }));
                     }
 
@@ -372,6 +374,8 @@ impl DwarfType {
                         return Ok(Some(DebugValue::PointerWrapper {
                             kind: WrapperKind::Rc,
                             value: Box::new(val),
+                            ptr: raw_ptr as usize,
+                            type_offset: *target_type_offset,
                         }));
                     }
 
@@ -379,6 +383,8 @@ impl DwarfType {
                         return Ok(Some(DebugValue::PointerWrapper {
                             kind: WrapperKind::Arc,
                             value: Box::new(val),
+                            ptr: raw_ptr as usize,
+                            type_offset: *target_type_offset,
                         }));
                     }
                     
