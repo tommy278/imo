@@ -255,9 +255,10 @@ impl DwarfType {
     pub fn get_name(&self) -> String {
         match self {
             DwarfType::Base { name, .. } => name.to_owned(),
-            DwarfType::Pointer { .. } => "ptr".to_owned(),
+            DwarfType::Pointer { name, .. } => name.clone().unwrap_or("ptr".to_string()),
             DwarfType::Const { .. } => "const".to_owned(),
-            DwarfType::Array { .. } => "array".to_owned(),
+            // TODO: Replace T with the fully resolved type
+            DwarfType::Array { count, .. } => format!("[T; {}]", count),
             DwarfType::Enum { name, .. } => name.to_owned(),
             DwarfType::Structure { name, .. } => name.to_owned(),
             DwarfType::Variant { name, .. } => name.to_owned(),
@@ -357,6 +358,7 @@ impl DwarfType {
                         return Ok(None);
                     };
 
+                    // Array
                     if name.contains(";") {
                         return Ok(Some(val));
                     }
@@ -391,7 +393,7 @@ impl DwarfType {
                     return Ok(Some(DebugValue::Pointer { name: name.to_string(), ptr: raw_ptr as usize, type_offset: *target_type_offset }));
                 }
 
-                unreachable!()
+                return Ok(Some(DebugValue::Pointer { name: "std::core".to_string(), ptr: raw_ptr as usize, type_offset: *target_type_offset }));
             }
             // Array
             DwarfType::Array {
