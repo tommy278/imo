@@ -8,6 +8,8 @@ use crate::session::error;
 use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
+pub const NOT_IN_MEMORY: usize = usize::MAX;
+
 #[derive(Debug)]
 pub enum Primitive {
     Char,
@@ -53,10 +55,9 @@ impl Primitive {
 }
 
 #[derive(Debug)]
-pub enum VariableType<'a> {
+pub enum VariableType {
     Primitive(Primitive),
-    MutPtr(&'a str),
-    ConstPtr(&'a str),
+    PtrType(Vec<Box<str>>),
 }
 
 /// Info needed to parse a variable into runtime value
@@ -451,11 +452,75 @@ impl DebugValue {
             _ => unreachable!(),
         }
     }
-    pub fn deref(&self, session: &DebugSession) -> DebugValue {
+    pub fn deref(&self, session: &DebugSession, ctx: &mut VariableInfo) -> DebugValue {
         match self {
             Self::Pointer {
-                ptr, type_offset, ..
+                ptr,
+                type_offset,
+                name,
             } => {
+                if *type_offset == NOT_IN_MEMORY {
+                    // TODO: Change this to be more effecient, currently experimental
+                    let type_ = &ctx.name[ctx.name.len() - 1].clone();
+                    let type_offset = session.metadata.type_index.get_offset_with_name(&type_);
+
+                    ctx.name.remove(ctx.name.len() - 2);
+
+                    // Virtual deref led to another pointer
+                    if ctx.name.len() > 1 {
+                        let data = crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
+                            .unwrap() as usize;
+                        return Self::Pointer {
+                            ptr: data,
+                            type_offset: NOT_IN_MEMORY,
+                            name: ctx.name.concat(),
+                        };
+                    }
+
+                    match &**type_ {
+                        // Manually handle f32 and f64 since they are often missing
+                        "f32" | "f64" => {
+                            let raw_data =
+                                crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
+                                    .unwrap();
+
+                            let value = if &**type_ == "f32" {
+                                let bits_32 = (raw_data & 0xFFFF_FFFF) as u32;
+                                f32::from_bits(bits_32) as f64
+                            } else {
+                                let bits_64 = raw_data as u64;
+                                f64::from_bits(bits_64)
+                            };
+
+                            return Self::Float(value);
+                        }
+                        "char" => {
+                            let raw_data =
+                                crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
+                                    .unwrap();
+                            let raw_char = raw_data as u32;
+                            if let Some(char) = char::from_u32(raw_char) {
+                                return Self::Char(char);
+                            };
+
+                            todo!()
+                        }
+                        "bool" => {
+                            let raw_data =
+                                crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
+                                    .unwrap();
+                            let masked = raw_data & 0xFF;
+                            return Self::Boolean(masked != 0);
+                        }
+                        _ => {
+                            // Virtual deref lead to an actual value
+                            let val = session.deref_ptr(*ptr, *type_offset.unwrap());
+                            return val.unwrap().unwrap();
+                        }
+                    }
+                }
+
+                // Deref normally
                 let val = session.deref_ptr(*ptr, *type_offset);
                 return val.unwrap().unwrap();
             }
@@ -526,7 +591,12 @@ impl DebugValue {
         }
     }
 
-    pub fn cast(&self, session: &DebugSession, type_: VariableType) -> DebugValue {
+    pub fn cast(
+        &self,
+        session: &DebugSession,
+        type_: VariableType,
+        ctx: &mut VariableInfo,
+    ) -> DebugValue {
         // Casting from signed / unsigned
         if let Some(val) = self.as_u64() {
             match type_ {
@@ -578,37 +648,26 @@ impl DebugValue {
             }
         }
 
-        todo!()
+        match self {
+            Self::Pointer {
+                ptr,
+                type_offset,
+                name,
+            } => match type_ {
+                VariableType::PtrType(ptr_type) => {
+                    ctx.name = ptr_type.clone();
+                    return DebugValue::Pointer {
+                        ptr: *ptr,
+                        type_offset: NOT_IN_MEMORY,
+                        name: ctx.name.concat(),
+                    };
+                }
+                _ => todo!(),
+            },
+            _ => unreachable!(),
+        }
 
-        // match self {
-        //     // Pointer to Pointer
-        //     Self::Pointer { ptr, type_offset } => match type_ {
-        //         VariableType::MutPtr(name) => {
-        //             let target_offset = session
-        //                 .metadata
-        //                 .type_index
-        //                 .get_offset_with_name(name)
-        //                 .unwrap();
-        //             return Self::Pointer {
-        //                 ptr: *ptr,
-        //                 type_offset: *target_offset,
-        //             };
-        //         }
-        //         VariableType::ConstPtr(name) => {
-        //             let target_offset = session
-        //                 .metadata
-        //                 .type_index
-        //                 .get_offset_with_name(name)
-        //                 .unwrap();
-        //             return Self::Pointer {
-        //                 ptr: *ptr,
-        //                 type_offset: *target_offset,
-        //             };
-        //         }
-        //         _ => todo!(),
-        //     },
-        //     _ => todo!(),
-        // }
+        todo!()
     }
 
     /// Transform Vec<DebugValue> to Vec<u8>

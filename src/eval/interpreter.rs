@@ -37,7 +37,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
             let mut ctx = EvalContext::default();
             let res = eval_expr(session, variable, &mut ctx)?;
             println!("{:?}", res);
-            println!("{:?}", ctx.name);
+            println!("Ctx name {:?}", ctx.name);
             return Ok(EvaluateResult::Print(res));
         }
         Stmt::Break {
@@ -88,7 +88,7 @@ pub fn eval_expr<'a>(
             match op {
                 UnaryOperator::Pos => return Ok(child_val.pos()),
                 UnaryOperator::Neg => return Ok(child_val.neg()),
-                UnaryOperator::Deref => return Ok(child_val.deref(session)),
+                UnaryOperator::Deref => return Ok(child_val.deref(session, ctx)),
                 UnaryOperator::Ref => return Ok(child_val.reference(session, ctx)),
             }
         }
@@ -131,7 +131,7 @@ pub fn eval_expr<'a>(
             let value = eval_expr(session, node_value, ctx)?;
 
             if let Some(type_) = ValueType::to_variable_type(val_type) {
-                return Ok(value.cast(session, type_));
+                return Ok(value.cast(session, type_, ctx));
             }
 
             todo!("Not implemented yet")

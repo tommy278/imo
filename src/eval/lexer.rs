@@ -1,6 +1,6 @@
 use std::str::SplitWhitespace;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Token<'a> {
     Int(u64),
     Literal(&'a str),

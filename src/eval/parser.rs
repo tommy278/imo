@@ -49,19 +49,14 @@ pub enum ValueType<'a> {
     /// Base types like standard i32, u32, or custom types like Foo
     Base(&'a str),
 
-    /// Pointer type like *mut i32
-    MutPtr(&'a str),
-
-    /// Pointer type like *const i32
-    ConstPtr(&'a str),
+    PtrType(Vec<Box<str>>),
 }
 
 impl<'a> ValueType<'a> {
-    pub fn to_variable_type(&self) -> Option<VariableType<'a>> {
+    pub fn to_variable_type(&self) -> Option<VariableType> {
         match self {
             ValueType::Base(prim) => Some(VariableType::Primitive(Primitive::from_str(prim)?)),
-            ValueType::MutPtr(ptr) => Some(VariableType::MutPtr(ptr)),
-            ValueType::ConstPtr(ptr) => Some(VariableType::ConstPtr(ptr)),
+            ValueType::PtrType(ptr) => Some(VariableType::PtrType(ptr.clone())),
         }
     }
 }
@@ -399,24 +394,33 @@ impl<'a> AST<'a> {
     fn parse_type(tokens: &mut Lexer<'a>) -> Result<ValueType<'a>, ASTError> {
         match tokens.next() {
             Token::Literal(type_) => Ok(ValueType::Base(type_)),
-            Token::Star => match tokens.next() {
-                Token::Const => match tokens.next() {
-                    Token::Literal(type_) => {
-                        let _ = tokens.next();
-                        Ok(ValueType::ConstPtr(type_))
+            Token::Star => match tokens.peek() {
+                Token::Const | Token::Mut => {
+                    let mut ptr_type: Vec<Box<str>> = Vec::new();
+                    loop {
+                        let qualifier = if tokens.next() == Token::Const {
+                            "*const "
+                        } else {
+                            "*mut "
+                        };
+
+                        ptr_type.push(qualifier.into());
+
+                        match tokens.next() {
+                            Token::Star => {}
+                            Token::Literal(type_) => {
+                                ptr_type.push((*type_).into());
+                                break;
+                            }
+                            _ => {}
+                        }
                     }
-                    _ => Err(ASTError::UnrecognizedType),
-                },
-                Token::Mut => match tokens.next() {
-                    Token::Literal(type_) => {
-                        let _ = tokens.next();
-                        Ok(ValueType::MutPtr(type_))
-                    }
-                    _ => Err(ASTError::UnrecognizedType),
-                },
-                _ => todo!(),
+
+                    return Ok(ValueType::PtrType(ptr_type));
+                }
+                _ => return Err(ASTError::UnrecognizedType),
             },
-            _ => Err(ASTError::UnrecognizedType),
+            _ => return Err(ASTError::UnrecognizedType),
         }
     }
 }
