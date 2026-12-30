@@ -22,8 +22,12 @@ use crate::cli::utils::{
     handle_breakpoint_clearing, handle_breakpoint_with_addr, handle_watchpoint_setting,
 };
 
+use crate::fmt::PrettyPrint;
+use std::io::Write;
+
 /// Display an interactive menu at breakpoints
 pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEditor) -> Result<()> {
+    let mut stdout = std::io::stdout().lock();
     loop {
         let read_line = rl.readline("(\x1b[36mimo\x1b[0m) ");
 
@@ -34,18 +38,20 @@ pub fn handle_user_debugger_menu(session: &mut DebugSession, rl: &mut DefaultEdi
                 let mut parts = line.split_whitespace();
 
                 let mut lex = crate::eval::lexer::Lexer::new(parts.clone());
-                println!("Lexer: {:?}", lex);
+                writeln!(&mut stdout, "Lexer: {:?}", lex);
                 let ast = crate::eval::parser::AST::parse(&mut lex);
-                println!("Parser: {:?}", ast);
+                writeln!(&mut stdout, "Parser: {:?}", ast);
 
                 let eval = crate::eval::interpreter::evaluate(session, &mut ast.unwrap());
-                // println!("{:?}", eval);
 
                 match eval {
                     Ok(EvaluateResult::Quit) => break Ok(()),
                     Ok(EvaluateResult::Run) => break Ok(()),
                     Ok(EvaluateResult::Continue) => break Ok(()),
-                    Ok(EvaluateResult::Print(val)) => println!("{}", val),
+                    Ok(EvaluateResult::Print(val)) => {
+                        val.pretty_print(&mut stdout, session)?;
+                        writeln!(&mut stdout, "");
+                    }
                     _ => {}
                 }
             }

@@ -36,8 +36,6 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
         } => {
             let mut ctx = EvalContext::default();
             let res = eval_expr(session, variable, &mut ctx)?;
-            println!("{:?}", res);
-            println!("Ctx name {:?}", ctx.name);
             return Ok(EvaluateResult::Print(res));
         }
         Stmt::Break {

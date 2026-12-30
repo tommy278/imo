@@ -376,8 +376,10 @@ pub struct WatchpointData {
     pub old_value: Option<DebugValue>,
 }
 
-impl std::fmt::Display for WatchpointData {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+use crate::fmt::PrettyPrint;
+
+impl PrettyPrint for WatchpointData {
+    fn pretty_print(&self, f: &mut dyn std::io::Write, session: &DebugSession) -> std::io::Result<()> {
         let enabled = if self.enabled { "enabled" } else { "disabled" };
 
         let target = &self.target;
@@ -392,7 +394,7 @@ impl std::fmt::Display for WatchpointData {
             self.line,
             target.address.bright_blue(),
             self.var.name,
-            value
+            value.to_pretty_string(session)?
         )?;
 
         Ok(())
@@ -412,8 +414,9 @@ pub struct WatchResult {
     pub file: Box<PathBuf>,
 }
 
-impl std::fmt::Display for WatchResult {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+
+impl PrettyPrint for WatchResult {
+    fn pretty_print(&self, f: &mut dyn std::io::Write, session: &DebugSession) -> std::io::Result<()> {
         let file_path = trim_file_path(*self.file.clone());
 
         let old_value = if let Some(value) = &self.old_value {value} else {&DebugValue::None};
@@ -426,8 +429,8 @@ impl std::fmt::Display for WatchResult {
             file_path.green(),
             self.line,
             self.address.bright_blue(),
-            old_value.cyan(),
-            new_value.bright_cyan(),
+            old_value.to_pretty_string(session)?.cyan(),
+            new_value.to_pretty_string(session)?.bright_cyan(),
         )?;
 
         Ok(())

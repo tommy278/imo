@@ -1,5 +1,4 @@
 use owo_colors::OwoColorize;
-use std::fmt;
 
 use crate::common::UniqueFileId;
 use crate::dwarf::debug_info::get_type;
@@ -686,8 +685,14 @@ impl DebugValue {
     }
 }
 
-impl fmt::Display for DebugValue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+use crate::fmt::PrettyPrint;
+
+impl PrettyPrint for DebugValue {
+    fn pretty_print(
+        &self,
+        f: &mut dyn std::io::Write,
+        session: &DebugSession,
+    ) -> std::io::Result<()> {
         match self {
             DebugValue::Signed(int) => write!(f, "{}", int.blue()),
             DebugValue::Unsigned(u) => write!(f, "{}", u.blue()),
@@ -703,8 +708,7 @@ impl fmt::Display for DebugValue {
             }
             DebugValue::Boolean(bool) => write!(f, "{}", bool.yellow()),
             DebugValue::Pointer { name, ptr, .. } => {
-                write!(f, "{} {:#x}", name, ptr.bright_blue())?;
-                Ok(())
+                write!(f, "{} {:#x}", name, ptr.bright_blue())
             }
             DebugValue::None => write!(f, "{}", "None".blue()),
             DebugValue::Array(arr) => {
@@ -715,7 +719,7 @@ impl fmt::Display for DebugValue {
                 write!(f, "[")?;
 
                 for (i, val) in arr.iter().enumerate() {
-                    write!(f, "{}", val)?;
+                    val.pretty_print(f, session)?;
 
                     if i != arr.len() - 1 {
                         write!(f, ",")?;
@@ -733,7 +737,7 @@ impl fmt::Display for DebugValue {
                 write!(f, "[")?;
 
                 for (i, val) in vec.iter().enumerate() {
-                    write!(f, "{}", val)?;
+                    val.pretty_print(f, session)?;
 
                     if i != vec.len() - 1 {
                         write!(f, ",")?;
@@ -748,8 +752,8 @@ impl fmt::Display for DebugValue {
 
                 for (key, value) in entries {
                     writeln!(f, "")?;
-                    write!(f, "    {}", key)?;
-                    write!(f, ":   {},", value)?;
+                    value.pretty_print(f, session)?;
+                    value.pretty_print(f, session)?;
                 }
 
                 write!(f, "\n}}")?;
@@ -762,7 +766,7 @@ impl fmt::Display for DebugValue {
                 let len = elements.len();
 
                 for i in 0..len {
-                    write!(f, "{}", elements[i])?;
+                    elements[i].pretty_print(f, session)?;
 
                     if i != len - 1 {
                         write!(f, ",")?;
@@ -775,7 +779,12 @@ impl fmt::Display for DebugValue {
             }
             DebugValue::PointerWrapper { kind, value, .. } => {
                 let name: String = (*kind).into();
-                write!(f, "{}({})", name.cyan(), value.magenta())
+                write!(
+                    f,
+                    "{}({})",
+                    name.cyan(),
+                    value.to_pretty_string(session)?.magenta()
+                )
             }
             DebugValue::Tuple(tup) => {
                 if tup.is_empty() {
@@ -784,7 +793,7 @@ impl fmt::Display for DebugValue {
                 write!(f, "(")?;
 
                 for (i, t) in tup.iter().enumerate() {
-                    write!(f, "{}", t)?;
+                    t.pretty_print(f, session);
 
                     if i != tup.len() - 1 {
                         write!(f, ",")?;
@@ -795,7 +804,7 @@ impl fmt::Display for DebugValue {
                 Ok(())
             }
             DebugValue::Enum { name, inner_name } => {
-                write!(f, "{}::{}", name.cyan(), inner_name.bright_yellow())
+                write!(f, "{}::{}", name.cyan(), inner_name)
             }
             DebugValue::RawVecInner {
                 heap_pointer_value,
@@ -836,9 +845,14 @@ impl fmt::Display for DebugValue {
                 if let Some(field) = field {
                     // Avoid double parentheses from tuple and variant
                     if matches!(**field, DebugValue::Tuple(..)) {
-                        write!(f, "{}{}", name.cyan(), field)?;
+                        write!(f, "{}{}", name.cyan(), field.to_pretty_string(session)?)?;
                     } else {
-                        write!(f, "{}({})", name.bright_yellow(), field)?;
+                        write!(
+                            f,
+                            "{}({})",
+                            name.bright_yellow(),
+                            field.to_pretty_string(session)?
+                        )?;
                     }
                     return Ok(());
                 }
@@ -856,7 +870,7 @@ impl fmt::Display for DebugValue {
                 for field in fields {
                     writeln!(f, "")?;
                     write!(f, "    {}", field.name.bright_red())?;
-                    write!(f, ":   {}", field.value)?;
+                    field.value.pretty_print(f, session)?;
                 }
                 write!(f, "\n}}")?;
                 Ok(())
