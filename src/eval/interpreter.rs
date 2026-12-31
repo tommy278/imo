@@ -5,7 +5,7 @@ use crate::eval::parser::{BinaryOperator, Location, Node, Stmt, UnaryOperator, V
 use crate::session::{
     error::VariableParseError,
     operations::OperationResult,
-    variable::{DebugValue, VariableInfo},
+    variable::{DebugValue, TypeTracker, VariableInfo},
     DebugSession,
 };
 
@@ -24,7 +24,7 @@ impl EvalContext {
     pub fn upd_from_var_info(&mut self, info: &VariableInfo) {
         self.address = info.address;
         self.type_offset = info.type_offset;
-        self.name = info.name.clone();
+        self.var_type = info.var_type.clone();
     }
 }
 
@@ -36,6 +36,7 @@ pub fn evaluate(session: &mut DebugSession, ast: &mut AST) -> Result<EvaluateRes
         } => {
             let mut ctx = EvalContext::default();
             let res = eval_expr(session, variable, &mut ctx)?;
+            println!("{:?}", ctx);
             return Ok(EvaluateResult::Print(res));
         }
         Stmt::Break {

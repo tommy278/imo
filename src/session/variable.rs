@@ -7,7 +7,12 @@ use crate::session::error;
 use crate::session::{DebugSession, ParamType};
 use crate::sys::{os, SystemError};
 
+use crate::eval::parser::PtrType;
+
 pub const NOT_IN_MEMORY: usize = usize::MAX;
+
+// Possible prefixes for a pointer
+const PREFIXES: [&str; 2] = ["*const ", "*mut "];
 
 #[derive(Debug)]
 pub enum Primitive {
@@ -53,16 +58,55 @@ impl Primitive {
     }
 }
 
+pub type TypeTracker = PtrType;
+
 #[derive(Debug)]
 pub enum VariableType {
     Primitive(Primitive),
-    PtrType(Vec<Box<str>>),
+    PtrType(TypeTracker),
+}
+
+impl TypeTracker {
+    pub fn from_str(name: &str) -> Self {
+        let mut depth = 0;
+
+        name.chars().for_each(|c| {
+            if c == '*' {
+                depth += 1;
+            }
+        });
+
+        Self {
+            name: name.to_string(),
+            depth,
+        }
+    }
+
+    pub fn deref(&mut self) {
+        // Remove prefix from the display layer
+        for prefix in PREFIXES {
+            if self.name.starts_with(prefix) {
+                self.name.drain(..prefix.len());
+            }
+        }
+
+        self.depth -= 1;
+    }
+
+    pub fn reference(&mut self) {
+        self.name.insert_str(0, "*mut ");
+        self.depth += 1;
+    }
+
+    pub fn is_ptr(&self) -> bool {
+        self.depth != 0
+    }
 }
 
 /// Info needed to parse a variable into runtime value
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct VariableInfo {
-    pub name: Vec<Box<str>>,
+    pub var_type: TypeTracker,
     pub address: u64,
     pub type_offset: usize,
 }
@@ -173,15 +217,10 @@ impl DebugSession {
                     .type_index
                     .get_with_offset(&param.target_type_offset)
                 {
-                    let normalized = ty
-                        .dwarf_type
-                        .get_name()
-                        .split_whitespace()
-                        .map(|s| s.into())
-                        .collect();
+                    let var_type = TypeTracker::from_str(&ty.dwarf_type.get_name());
 
                     return Ok(VariableInfo {
-                        name: normalized,
+                        var_type,
                         address,
                         type_offset: param.target_type_offset,
                     });
@@ -477,12 +516,7 @@ impl DebugValue {
                 // Update context to reflect changes
                 ctx.type_offset = field.type_offset;
                 ctx.address = field_addr;
-                ctx.name = field_type
-                    .dwarf_type
-                    .get_name()
-                    .split_whitespace()
-                    .map(|s| s.into())
-                    .collect();
+                ctx.var_type = TypeTracker::from_str(&field_type.dwarf_type.get_name());
 
                 return val;
             }
@@ -532,12 +566,7 @@ impl DebugValue {
                 // Update context to reflect changes
                 ctx.type_offset = *type_offset;
                 ctx.address = *address;
-                ctx.name = val_type
-                    .dwarf_type
-                    .get_name()
-                    .split_whitespace()
-                    .map(|s| s.into())
-                    .collect();
+                ctx.var_type = TypeTracker::from_str(&val_type.dwarf_type.get_name());
 
                 return val;
             }
@@ -551,38 +580,39 @@ impl DebugValue {
                 type_offset,
                 name,
             } => {
-                if ctx.name.len() <= 1 {
+                if !ctx.var_type.is_ptr() {
                     return DebugValue::Err("Cannot deref value".to_string());
                 }
 
                 // Remove a pointer layer in the name
                 // eg. *mut *const i32 -> *const i32
-                ctx.name.remove(0);
+                ctx.var_type.deref();
 
                 if *type_offset == NOT_IN_MEMORY {
-                    // TODO: Change this to be more effecient, currently experimental
-                    let type_ = &ctx.name[ctx.name.len() - 1].clone();
-                    let type_offset = session.metadata.type_index.get_offset_with_name(&type_);
-
                     // Virtual deref led to another pointer
-                    if ctx.name.len() > 1 {
+                    if ctx.var_type.is_ptr() {
                         let data = crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
                             .unwrap() as usize;
+
                         return Self::Pointer {
                             ptr: data,
                             type_offset: NOT_IN_MEMORY,
-                            name: ctx.name.concat(),
+                            name: ctx.var_type.name.to_string(),
                         };
                     }
 
-                    match &**type_ {
+                    // Type has no pointer layer / base type
+                    let type_ = &ctx.var_type.name;
+                    let type_offset = session.metadata.type_index.get_offset_with_name(type_);
+
+                    match type_.as_str() {
                         // Manually handle f32 and f64 since they are often missing
                         "f32" | "f64" => {
                             let raw_data =
                                 crate::sys::os::syscalls::peek_data(session.pid, *ptr as u64)
                                     .unwrap();
 
-                            let value = if &**type_ == "f32" {
+                            let value = if type_ == "f32" {
                                 let bits_32 = (raw_data & 0xFFFF_FFFF) as u32;
                                 f32::from_bits(bits_32) as f64
                             } else {
@@ -653,20 +683,20 @@ impl DebugValue {
                     return Self::Err("Cannot dereference value not in memory".to_string());
                 }
 
-                ctx.name.insert(0, "*mut ".into());
+                ctx.var_type.reference();
 
                 Self::Pointer {
                     ptr: ctx.address as usize,
                     type_offset: ctx.type_offset,
-                    name: ctx.name.concat(),
+                    name: ctx.var_type.name.to_string(),
                 }
             }
             _ => {
-                ctx.name.insert(0, "*mut ".into());
+                ctx.var_type.reference();
                 Self::Pointer {
                     ptr: ctx.address as usize,
                     type_offset: ctx.type_offset,
-                    name: ctx.name.concat(),
+                    name: ctx.var_type.name.to_string(),
                 }
             }
         }
@@ -753,11 +783,11 @@ impl DebugValue {
                 name,
             } => match type_ {
                 VariableType::PtrType(ptr_type) => {
-                    ctx.name = ptr_type.clone();
+                    ctx.var_type = ptr_type.clone();
                     return DebugValue::Pointer {
                         ptr: *ptr,
                         type_offset: NOT_IN_MEMORY,
-                        name: ctx.name.concat(),
+                        name: ctx.var_type.name.clone(),
                     };
                 }
                 _ => todo!(),

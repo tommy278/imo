@@ -44,12 +44,18 @@ impl<'a> TokenConverter for Token<'_> {
     }
 }
 
+#[derive(Debug, Default, Clone)]
+pub struct PtrType {
+    pub name: String,
+    pub depth: u8,
+}
+
 #[derive(Debug, Clone)]
 pub enum ValueType<'a> {
     /// Base types like standard i32, u32, or custom types like Foo
     Base(&'a str),
 
-    PtrType(Vec<Box<str>>),
+    PtrType(PtrType),
 }
 
 impl<'a> ValueType<'a> {
@@ -409,7 +415,7 @@ impl<'a> AST<'a> {
             Token::Literal(type_) => Ok(ValueType::Base(type_)),
             Token::Star => match tokens.peek() {
                 Token::Const | Token::Mut => {
-                    let mut ptr_type: Vec<Box<str>> = Vec::new();
+                    let mut ptr_type: PtrType = PtrType::default();
                     loop {
                         let qualifier = if tokens.next() == Token::Const {
                             "*const "
@@ -417,12 +423,13 @@ impl<'a> AST<'a> {
                             "*mut "
                         };
 
-                        ptr_type.push(qualifier.into());
+                        ptr_type.name.push_str(qualifier);
+                        ptr_type.depth += 1;
 
                         match tokens.next() {
                             Token::Star => {}
                             Token::Literal(type_) => {
-                                ptr_type.push((*type_).into());
+                                ptr_type.name.push_str((*type_).into());
                                 break;
                             }
                             _ => {}
