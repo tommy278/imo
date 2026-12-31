@@ -64,6 +64,7 @@ impl<'a> ValueType<'a> {
 #[derive(Debug, Clone)]
 pub enum Node<'a> {
     Int(u64),
+    Float(f64),
     Literal(&'a str),
     UnaryExpr {
         op: UnaryOperator,
@@ -348,6 +349,18 @@ impl<'a> AST<'a> {
                     let _ = tokens.next();
 
                     let field = AST::parse_factor(tokens)?;
+
+                    // If both sides of a dot operation are integers
+                    // It is not an access operation on struct but a float
+                    if let Node::Int(decimal) = target {
+                        if let Node::Int(mantissa) = field {
+                            let float = format!("{}.{}", decimal, mantissa).parse::<f64>()?;
+
+                            target = Node::Float(float);
+                            continue;
+                        }
+                    }
+
                     target = Node::StructFieldExpr {
                         target: Box::new(target),
                         field: Box::new(field),
@@ -425,7 +438,7 @@ impl<'a> AST<'a> {
     }
 }
 
-use std::num::ParseIntError;
+use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -433,8 +446,11 @@ pub enum ASTError {
     #[error("Failed to convert token")]
     TokenFailure(#[from] TokenConversionError),
 
-    #[error("Failed to parse type")]
-    ParseFailure(#[from] ParseIntError),
+    #[error("Failed to parse integer")]
+    ParseIntFailure(#[from] ParseIntError),
+
+    #[error("Failed to parse float")]
+    ParseFloatFailure(#[from] ParseFloatError),
 
     #[error("Target type in cast operator not supported")]
     UnrecognizedType,

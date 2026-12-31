@@ -80,6 +80,7 @@ pub fn eval_expr<'a>(
 ) -> Result<DebugValue, EvalError> {
     match node {
         Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
+        Node::Float(float) => Ok(DebugValue::Float(*float)),
         Node::UnaryExpr { op, child } => {
             let child_val = eval_expr(session, child, ctx)?;
 
