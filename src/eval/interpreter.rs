@@ -120,7 +120,7 @@ pub fn eval_expr<'a>(
             let target_val = eval_expr(session, target, ctx)?;
             let index_val = eval_expr(session, index, ctx)?;
 
-            return Ok(target_val.index(index_val));
+            return Ok(target_val.index(index_val, session, ctx));
         }
         Node::CastExpr {
             value: node_value,

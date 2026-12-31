@@ -287,7 +287,12 @@ pub enum DebugValue {
         ptr: usize,
         type_offset: usize,
     },
-    Array(Vec<DebugValue>),
+    Array {
+        address: u64,
+        size: u64,
+        type_offset: usize,
+        count: u64,
+    },
     Vec(Vec<DebugValue>),
     Tuple(Vec<DebugValue>),
     PointerWrapper {
@@ -439,15 +444,58 @@ impl DebugValue {
             _ => todo!("Fields{:?}\nField: {:?}", self, field.clone()),
         }
     }
-    pub fn index(&self, index: DebugValue) -> DebugValue {
+    pub fn index(
+        &self,
+        index: DebugValue,
+        session: &DebugSession,
+        ctx: &mut VariableInfo,
+    ) -> DebugValue {
         let raw_index = match index {
-            Self::Unsigned(idx) => idx as usize,
+            Self::Unsigned(idx) => idx,
             _ => unreachable!(),
         };
 
         match self {
-            Self::Vec(elems) => elems[raw_index].clone(),
-            Self::Array(elems) => elems[raw_index].clone(),
+            Self::Vec(elems) => elems[raw_index as usize].clone(),
+            Self::Array {
+                count,
+                type_offset,
+                size,
+                address,
+            } => {
+                if raw_index >= *count {
+                    todo!("Index out of bounds")
+                }
+
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
+
+                // Get specified index
+                let val = val_type
+                    .dwarf_type
+                    .to_debug_value(
+                        &session.metadata.type_index,
+                        *address + *size * raw_index,
+                        session.pid,
+                        &session.process_map,
+                    )
+                    .unwrap()
+                    .unwrap();
+
+                // Update context to reflect changes
+                ctx.type_offset = *type_offset;
+                ctx.address = *address;
+                ctx.name = val_type
+                    .dwarf_type
+                    .get_name()
+                    .split_whitespace()
+                    .map(|s| s.into())
+                    .collect();
+
+                return val;
+            }
             _ => unreachable!(),
         }
     }
@@ -711,21 +759,43 @@ impl PrettyPrint for DebugValue {
                 write!(f, "{} {:#x}", name, ptr.bright_blue())
             }
             DebugValue::None => write!(f, "{}", "None".blue()),
-            DebugValue::Array(arr) => {
-                if arr.is_empty() {
+            DebugValue::Array {
+                count,
+                type_offset,
+                size,
+                address,
+            } => {
+                // Empty array
+                if *count == 0 {
                     write!(f, "[]")?;
                     return Ok(());
                 }
+
+                // Non empty array
                 write!(f, "[")?;
 
-                for (i, val) in arr.iter().enumerate() {
-                    val.pretty_print(f, session)?;
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
 
-                    if i != arr.len() - 1 {
+                for i in 0..*count {
+                    let val = val_type
+                        .dwarf_type
+                        .to_debug_value(
+                            &session.metadata.type_index,
+                            *address + size * i,
+                            session.pid,
+                            &session.process_map,
+                        )
+                        .unwrap()
+                        .unwrap();
+
+                    val.pretty_print(f, session);
+                    if i != count - 1 {
                         write!(f, ",")?;
                     }
                 }
-
                 write!(f, "]")?;
                 Ok(())
             }

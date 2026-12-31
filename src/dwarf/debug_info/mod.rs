@@ -400,25 +400,15 @@ impl DwarfType {
                 target_type_offset,
                 count,
             } => {
-                let mut array = Vec::new();
                 let ty = get_type!(type_index, target_type_offset);
+                let size = get_size!(ty, type_index);
 
-                let offset_num = get_size!(ty, type_index);
-
-                for i in 0..*count {
-                    let Some(var) = ty.dwarf_type.to_debug_value(
-                        type_index,
-                        address + offset_num * i,
-                        pid,
-                        process_range,
-                    )?
-                    else {
-                        return Ok(None);
-                    };
-
-                    array.push(var);
-                }
-                Ok(Some(DebugValue::Array(array)))
+                Ok(Some(DebugValue::Array{
+                    count: *count,
+                    type_offset: *target_type_offset,
+                    size,
+                    address
+                }))
             }
             DwarfType::Enum {
                 name,
