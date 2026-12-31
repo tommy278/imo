@@ -92,12 +92,7 @@ pub struct EnumVariant {
     pub fields: Vec<StructField>,
 }
 
-#[derive(Debug, Clone)]
-pub struct StructField {
-    pub name: String,
-    pub type_offset: usize,
-    pub location: u64,
-}
+type StructField = DebugStructField;
 
 #[derive(Debug, Clone)]
 pub struct GenericField {
@@ -482,6 +477,7 @@ impl DwarfType {
                         if let DebugValue::Struct {
                             name: ref mut struct_name,
                             fields,
+                            ..
                         } = inner_value
                         {
                             // Skip long rust names with angle brackets
@@ -873,38 +869,17 @@ impl DwarfType {
                     }
                 }
 
-                let mut values = Vec::new();
-
-                for field in fields {
-                    let ty = get_type!(type_index, &field.type_offset);
-
-                    let Some(value) = ty.dwarf_type.to_debug_value(
-                        type_index,
-                        address + field.location,
-                        pid,
-                        process_range,
-                    )?
-                    else {
-                        return Ok(None);
-                    };
-
-                    values.push(DebugStructField {
-                        name: field.name.to_string(),
-                        value,
-                    });
-                }
-
                 if name == "&str" || name == "&std::path::Path" {
-                    let ptr = &values[0].value;
-                    let len = &values[1].value;
+                    let ptr = get_value!(fields, type_index, "data_ptr", address, pid, process_range);
+                    let len = get_value!(fields, type_index, "length", address, pid, process_range);
 
-                    if let (DebugValue::Pointer{ ptr, .. }, DebugValue::Unsigned(len)) = (ptr, len) {
+                    if let (Some(DebugValue::Pointer{ ptr, .. }), Some(DebugValue::Unsigned(len))) = (ptr, len) {
                         // Pointing at NULL, probably not initialized
-                        if *ptr == 0x0 || *len > MAX_ALLOCATION_SIZE {
+                        if ptr == 0x0 || len > MAX_ALLOCATION_SIZE {
                             return Ok(Some(DebugValue::InvalidAddress));
                         }
 
-                        let res = syscalls::read_bytes(pid, *ptr as usize, *len as usize)?;
+                        let res = syscalls::read_bytes(pid, ptr as usize, len as usize)?;
                         let string = String::from_utf8_lossy(&res).into_owned();
 
                         if name == "&str" {
@@ -913,19 +888,23 @@ impl DwarfType {
 
                         return Ok(Some(DebugValue::FilePath(string)));
                     }
+
+                    todo!()
                 }
 
                 let is_tuple = fields.iter().all(|f| f.name.starts_with("__"));
 
                 if is_tuple {
-                    let tup_values: Vec<DebugValue> =
-                        values.iter().map(|f| f.value.clone()).collect();
-                    return Ok(Some(DebugValue::Tuple(tup_values)));
+                    todo!()
+                    // let tup_values: Vec<DebugValue> =
+                    //     fields.iter().map(|f| f.value.clone()).collect();
+                    // return Ok(Some(DebugValue::Tuple(tup_values)));
                 }
 
                 let structure = DebugValue::Struct {
                     name: name.to_owned(),
-                    fields: values,
+                    base_address: address,
+                    fields: fields.to_vec()
                 };
 
                 Ok(Some(structure))

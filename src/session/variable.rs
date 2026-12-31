@@ -248,7 +248,8 @@ impl DebugSession {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugStructField {
     pub name: String,
-    pub value: DebugValue,
+    pub type_offset: usize,
+    pub location: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -333,6 +334,7 @@ pub enum DebugValue {
     },
     Struct {
         name: String,
+        base_address: u64,
         fields: Vec<DebugStructField>,
     },
     Function {
@@ -434,13 +436,56 @@ impl DebugValue {
             _ => todo!("Cannot perform"),
         }
     }
-    pub fn access_field(&self, field: DebugValue) -> DebugValue {
+    pub fn access_field(
+        &self,
+        field: DebugValue,
+        session: &DebugSession,
+        ctx: &mut VariableInfo,
+    ) -> DebugValue {
         match (self, &field) {
-            (Self::Struct { fields, .. }, Self::StringSlice(field_name)) => fields
-                .iter()
-                .find(|f| f.name == *field_name)
-                .map(|v| v.value.clone())
-                .unwrap(),
+            (
+                Self::Struct {
+                    base_address,
+                    fields,
+                    ..
+                },
+                Self::StringSlice(field_name),
+            ) => {
+                let field = fields.iter().find(|f| f.name == *field_name).unwrap();
+
+                let Some(field_type) = session
+                    .metadata
+                    .type_index
+                    .get_with_offset(&field.type_offset)
+                else {
+                    todo!()
+                };
+
+                let field_addr = *base_address + field.location;
+
+                let val = field_type
+                    .dwarf_type
+                    .to_debug_value(
+                        &session.metadata.type_index,
+                        field_addr,
+                        session.pid,
+                        &session.process_map,
+                    )
+                    .unwrap()
+                    .unwrap();
+
+                // Update context to reflect changes
+                ctx.type_offset = field.type_offset;
+                ctx.address = field_addr;
+                ctx.name = field_type
+                    .dwarf_type
+                    .get_name()
+                    .split_whitespace()
+                    .map(|s| s.into())
+                    .collect();
+
+                return val;
+            }
             _ => todo!("Fields{:?}\nField: {:?}", self, field.clone()),
         }
     }
@@ -506,12 +551,18 @@ impl DebugValue {
                 type_offset,
                 name,
             } => {
+                if ctx.name.len() <= 1 {
+                    return DebugValue::Err("Cannot deref value".to_string());
+                }
+
+                // Remove a pointer layer in the name
+                // eg. *mut *const i32 -> *const i32
+                ctx.name.remove(0);
+
                 if *type_offset == NOT_IN_MEMORY {
                     // TODO: Change this to be more effecient, currently experimental
                     let type_ = &ctx.name[ctx.name.len() - 1].clone();
                     let type_offset = session.metadata.type_index.get_offset_with_name(&type_);
-
-                    ctx.name.remove(ctx.name.len() - 2);
 
                     // Virtual deref led to another pointer
                     if ctx.name.len() > 1 {
@@ -822,7 +873,7 @@ impl PrettyPrint for DebugValue {
 
                 for (key, value) in entries {
                     writeln!(f, "")?;
-                    value.pretty_print(f, session)?;
+                    key.pretty_print(f, session)?;
                     value.pretty_print(f, session)?;
                 }
 
@@ -928,19 +979,45 @@ impl PrettyPrint for DebugValue {
                 }
                 write!(f, "{}", name)
             }
-            DebugValue::Struct { name, fields } => {
+            DebugValue::Struct {
+                name,
+                base_address,
+                fields,
+            } => {
+                // Empty Struct
                 if fields.is_empty() {
                     write!(f, "{name}")?;
                     return Ok(());
                 }
 
+                // Non empty Struct
                 write!(f, "{} ", name.bright_blue())?;
                 write!(f, "{{")?;
 
                 for field in fields {
                     writeln!(f, "")?;
                     write!(f, "    {}", field.name.bright_red())?;
-                    field.value.pretty_print(f, session)?;
+
+                    let Some(field_type) = session
+                        .metadata
+                        .type_index
+                        .get_with_offset(&field.type_offset)
+                    else {
+                        todo!()
+                    };
+
+                    let val = field_type
+                        .dwarf_type
+                        .to_debug_value(
+                            &session.metadata.type_index,
+                            *base_address + field.location,
+                            session.pid,
+                            &session.process_map,
+                        )
+                        .unwrap()
+                        .unwrap();
+
+                    val.pretty_print(f, session)?;
                 }
                 write!(f, "\n}}")?;
                 Ok(())

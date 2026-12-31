@@ -114,7 +114,7 @@ pub fn eval_expr<'a>(
             let target_val = eval_expr(session, target, ctx)?;
             let field_val = eval_field(session, field, ctx)?;
 
-            return Ok(target_val.access_field(field_val));
+            return Ok(target_val.access_field(field_val, session, ctx));
         }
         Node::ArrayIndexExpr { target, index } => {
             let target_val = eval_expr(session, target, ctx)?;
