@@ -333,7 +333,12 @@ pub enum DebugValue {
         type_offset: usize,
         count: u64,
     },
-    Vec(Vec<DebugValue>),
+    Vec {
+        address: u64,
+        size: u64,
+        type_offset: usize,
+        count: u64,
+    },
     Tuple {
         base_address: u64,
         fields: Vec<DebugStructField>,
@@ -574,8 +579,41 @@ impl DebugValue {
         };
 
         match self {
-            Self::Vec(elems) => elems[raw_index as usize].clone(),
             Self::Array {
+                count,
+                type_offset,
+                size,
+                address,
+            } => {
+                if raw_index >= *count {
+                    todo!("Index out of bounds")
+                }
+
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
+
+                // Get specified index
+                let val = val_type
+                    .dwarf_type
+                    .to_debug_value(
+                        &session.metadata.type_index,
+                        *address + *size * raw_index,
+                        session.pid,
+                        &session.process_map,
+                    )
+                    .unwrap()
+                    .unwrap();
+
+                // Update context to reflect changes
+                ctx.type_offset = *type_offset;
+                ctx.address = *address;
+                ctx.var_type = TypeTracker::from_str(&val_type.dwarf_type.get_name());
+
+                return val;
+            }
+            Self::Vec {
                 count,
                 type_offset,
                 size,
@@ -837,19 +875,20 @@ impl DebugValue {
         todo!()
     }
 
-    /// Transform Vec<DebugValue> to Vec<u8>
-    pub fn to_buffer(collection: &[DebugValue]) -> Vec<u8> {
-        let mut buffer = Vec::new();
+    pub fn to_buffer(&self, pid: os::ProcessId) -> Option<Vec<u8>> {
+        match self {
+            Self::Vec { count, address, .. } => {
+                let mut buffer = Vec::with_capacity(*count as usize);
 
-        for c in collection {
-            match c {
-                DebugValue::Signed(num) => buffer.push(*num as u8),
-                DebugValue::Unsigned(num) => buffer.push(*num as u8),
-                _ => continue,
+                for i in 0..*count {
+                    let val = os::syscalls::peek_data(pid, *address).ok()? as u8;
+                    buffer.push(val);
+                }
+
+                Some(buffer)
             }
+            _ => None,
         }
-
-        buffer
     }
 }
 
@@ -919,21 +958,43 @@ impl PrettyPrint for DebugValue {
                 write!(f, "]")?;
                 Ok(())
             }
-            DebugValue::Vec(vec) => {
-                if vec.is_empty() {
+            DebugValue::Vec {
+                count,
+                type_offset,
+                size,
+                address,
+            } => {
+                // Empty vec
+                if *count == 0 {
                     write!(f, "[]")?;
                     return Ok(());
                 }
+
+                // Non empty vec
                 write!(f, "[")?;
 
-                for (i, val) in vec.iter().enumerate() {
-                    val.pretty_print(f, session)?;
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
 
-                    if i != vec.len() - 1 {
+                for i in 0..*count {
+                    let val = val_type
+                        .dwarf_type
+                        .to_debug_value(
+                            &session.metadata.type_index,
+                            *address + size * i,
+                            session.pid,
+                            &session.process_map,
+                        )
+                        .unwrap()
+                        .unwrap();
+
+                    val.pretty_print(f, session);
+                    if i != count - 1 {
                         write!(f, ",")?;
                     }
                 }
-
                 write!(f, "]")?;
                 Ok(())
             }
