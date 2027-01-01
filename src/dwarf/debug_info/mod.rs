@@ -895,10 +895,12 @@ impl DwarfType {
                 let is_tuple = fields.iter().all(|f| f.name.starts_with("__"));
 
                 if is_tuple {
-                    todo!()
-                    // let tup_values: Vec<DebugValue> =
-                    //     fields.iter().map(|f| f.value.clone()).collect();
-                    // return Ok(Some(DebugValue::Tuple(tup_values)));
+                    let tuple = DebugValue::Tuple {
+                        base_address: address,
+                        fields: fields.to_vec(),
+                    };
+
+                    return Ok(Some(tuple));
                 }
 
                 let structure = DebugValue::Struct {

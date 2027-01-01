@@ -334,7 +334,10 @@ pub enum DebugValue {
         count: u64,
     },
     Vec(Vec<DebugValue>),
-    Tuple(Vec<DebugValue>),
+    Tuple {
+        base_address: u64,
+        fields: Vec<DebugStructField>,
+    },
     PointerWrapper {
         kind: WrapperKind,
         value: Box<DebugValue>,
@@ -492,6 +495,42 @@ impl DebugValue {
             ) => {
                 let field = fields.iter().find(|f| f.name == *field_name).unwrap();
 
+                let Some(field_type) = session
+                    .metadata
+                    .type_index
+                    .get_with_offset(&field.type_offset)
+                else {
+                    todo!()
+                };
+
+                let field_addr = *base_address + field.location;
+
+                let val = field_type
+                    .dwarf_type
+                    .to_debug_value(
+                        &session.metadata.type_index,
+                        field_addr,
+                        session.pid,
+                        &session.process_map,
+                    )
+                    .unwrap()
+                    .unwrap();
+
+                // Update context to reflect changes
+                ctx.type_offset = field.type_offset;
+                ctx.address = field_addr;
+                ctx.var_type = TypeTracker::from_str(&field_type.dwarf_type.get_name());
+
+                return val;
+            }
+            (
+                Self::Tuple {
+                    base_address,
+                    fields,
+                },
+                Self::Unsigned(num),
+            ) => {
+                let field = &fields[*num as usize];
                 let Some(field_type) = session
                     .metadata
                     .type_index
@@ -937,14 +976,36 @@ impl PrettyPrint for DebugValue {
                     value.to_pretty_string(session)?.magenta()
                 )
             }
-            DebugValue::Tuple(tup) => {
+            DebugValue::Tuple {
+                base_address,
+                fields: tup,
+            } => {
                 if tup.is_empty() {
                     return Ok(());
                 }
                 write!(f, "(")?;
 
-                for (i, t) in tup.iter().enumerate() {
-                    t.pretty_print(f, session);
+                for (i, field) in tup.iter().enumerate() {
+                    let Some(field_type) = session
+                        .metadata
+                        .type_index
+                        .get_with_offset(&field.type_offset)
+                    else {
+                        todo!()
+                    };
+
+                    let val = field_type
+                        .dwarf_type
+                        .to_debug_value(
+                            &session.metadata.type_index,
+                            *base_address + field.location,
+                            session.pid,
+                            &session.process_map,
+                        )
+                        .unwrap()
+                        .unwrap();
+
+                    val.pretty_print(f, session)?;
 
                     if i != tup.len() - 1 {
                         write!(f, ",")?;
@@ -995,7 +1056,7 @@ impl PrettyPrint for DebugValue {
             DebugValue::Variant { name, field } => {
                 if let Some(field) = field {
                     // Avoid double parentheses from tuple and variant
-                    if matches!(**field, DebugValue::Tuple(..)) {
+                    if matches!(**field, DebugValue::Tuple { .. }) {
                         write!(f, "{}{}", name.cyan(), field.to_pretty_string(session)?)?;
                     } else {
                         write!(
