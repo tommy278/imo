@@ -80,8 +80,10 @@ pub fn eval_expr<'a>(
     ctx: &mut EvalContext,
 ) -> Result<DebugValue, EvalError> {
     match node {
-        Node::Int(num) => Ok(DebugValue::Unsigned(*num)),
-        Node::Float(float) => Ok(DebugValue::Float(*float)),
+        Node::Int(num) => Ok(DebugValue::Unsigned(num.parse::<u64>()?)),
+        Node::Float { decimal, mantissa } => Ok(DebugValue::Float(
+            format!("{}.{}", decimal, mantissa).parse::<f64>()?,
+        )),
         Node::UnaryExpr { op, child } => {
             let child_val = eval_expr(session, child, ctx)?;
 
@@ -179,6 +181,7 @@ pub fn eval_field<'a>(
 }
 
 use crate::sys::SystemError;
+use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -186,10 +189,15 @@ pub enum EvalError {
     #[error("Could not find varibale {0} within current scope")]
     VariableNotFound(String),
 
-    // TODO: Add system error
     #[error("Failure to execute system command: {0}")]
     SystemFailure(#[from] SystemError),
 
     #[error("Failure to parse variable: {0}")]
     VariableParseFailure(#[from] VariableParseError),
+
+    #[error("Failed to parse integer")]
+    ParseIntFailure(#[from] ParseIntError),
+
+    #[error("Failed to parse float")]
+    ParseFloatFailure(#[from] ParseFloatError),
 }

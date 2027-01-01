@@ -2,7 +2,7 @@ use std::str::SplitWhitespace;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Token<'a> {
-    Int(u64),
+    Int(&'a str),
     Literal(&'a str),
     Location((&'a str, &'a str)),
 
@@ -124,13 +124,15 @@ impl<'a> Token<'a> {
                 "mut" => Token::Mut,
                 "const" => Token::Const,
                 _ => {
-                    // Attempt to parse as a number
-                    if let Ok(num) = token.parse::<u64>() {
-                        return Token::Int(num);
+                    for c in token.chars() {
+                        // If not all char are digits then its a literal
+                        if !c.is_ascii_digit() {
+                            return Token::Literal(token);
+                        }
                     }
 
-                    // Default to raw literals if number does not match
-                    Token::Literal(token)
+                    // If all tokens are digits then it is a number
+                    Token::Int(token)
                 },
             }
         }
