@@ -339,6 +339,14 @@ pub enum DebugValue {
         type_offset: usize,
         count: u64,
     },
+    VecDeque {
+        heap_ptr: u64,
+        size: u64,
+        type_offset: usize,
+        count: u64,
+        base_pointer: u64,
+        max_address: u64,
+    },
     Tuple {
         base_address: u64,
         fields: Vec<DebugStructField>,
@@ -643,6 +651,49 @@ impl DebugValue {
                 // Update context to reflect changes
                 ctx.type_offset = *type_offset;
                 ctx.address = *address;
+                ctx.var_type = TypeTracker::from_str(&val_type.dwarf_type.get_name());
+
+                return val;
+            }
+            Self::VecDeque {
+                count,
+                type_offset,
+                base_pointer,
+                max_address,
+                size,
+                heap_ptr,
+            } => {
+                if raw_index >= *count {
+                    todo!("Index out of bounds");
+                }
+
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
+
+                let current_ptr = base_pointer + raw_index * size;
+                let address = if current_ptr < *max_address {
+                    current_ptr
+                } else {
+                    let offset = current_ptr - max_address;
+                    heap_ptr + offset
+                };
+
+                let val = val_type
+                    .dwarf_type
+                    .to_debug_value(
+                        &session.metadata.type_index,
+                        address,
+                        session.pid,
+                        &session.process_map,
+                    )
+                    .unwrap()
+                    .unwrap();
+
+                // Update context to reflect changes
+                ctx.type_offset = *type_offset;
+                ctx.address = address;
                 ctx.var_type = TypeTracker::from_str(&val_type.dwarf_type.get_name());
 
                 return val;
@@ -995,6 +1046,56 @@ impl PrettyPrint for DebugValue {
                         write!(f, ",")?;
                     }
                 }
+                write!(f, "]")?;
+                Ok(())
+            }
+            DebugValue::VecDeque {
+                size,
+                type_offset,
+                count,
+                base_pointer,
+                max_address,
+                heap_ptr,
+            } => {
+                if *count == 0 {
+                    write!(f, "[]")?;
+                    return Ok(());
+                }
+
+                let Some(val_type) = session.metadata.type_index.get_with_offset(type_offset)
+                else {
+                    todo!()
+                };
+
+                write!(f, "[")?;
+
+                for i in 0..*count {
+                    let current_ptr = base_pointer + i * size;
+                    let address = if current_ptr < *max_address {
+                        current_ptr
+                    } else {
+                        let offset = current_ptr - max_address;
+                        heap_ptr + offset
+                    };
+
+                    let val = val_type
+                        .dwarf_type
+                        .to_debug_value(
+                            &session.metadata.type_index,
+                            address,
+                            session.pid,
+                            &session.process_map,
+                        )
+                        .unwrap()
+                        .unwrap();
+
+                    val.pretty_print(f, session);
+
+                    if i != count - 1 {
+                        write!(f, ",")?;
+                    }
+                }
+
                 write!(f, "]")?;
                 Ok(())
             }

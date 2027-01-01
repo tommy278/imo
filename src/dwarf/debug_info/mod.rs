@@ -584,74 +584,48 @@ impl DwarfType {
                     }
                 }
 
-                // if name.starts_with("VecDeque<") {
-                //     let len = get_value!(fields, type_index, "len", address, pid, process_range);
-                //     let buf = get_value!(fields, type_index, "buf", address, pid, process_range);
-                //     let head = get_value!(fields, type_index, "head", address, pid, process_range);
-                //
-                //     let value = get_field!(generics, "T");
-                //     let ty = get_type!(type_index, &value.type_offset);
-                //
-                //     let size = get_size!(ty, type_index);
-                //
-                //     if let (
-                //         Some(DebugValue::RawVecInner {
-                //             heap_pointer_value,
-                //             cap,
-                //         }),
-                //         Some(DebugValue::Unsigned(len)),
-                //         Some(DebugValue::Unsigned(head)),
-                //     ) = (buf, len, head)
-                //     {
-                //         if len > cap || cap > MAX_ALLOCATION_SIZE || len > MAX_ALLOCATION_SIZE {
-                //             return Ok(Some(DebugValue::InvalidAddress));
-                //         }
-                //
-                //         let mut buffer = Vec::with_capacity(cap as usize);
-                //
-                //         // The beginning pointer where the head resides
-                //         let base_pointer = heap_pointer_value as u64 + (head * size);
-                //
-                //         // The maiximum pointer that is within the bounds of the allocated memory
-                //         let maximum_address = heap_pointer_value as u64 + (cap * size);
-                //
-                //         for i in 0..len {
-                //             let current_address = base_pointer + i * size;
-                //
-                //             // If current address is still within the bounds of the allocated memory
-                //             // Iterate normally like a vector
-                //             if current_address < maximum_address {
-                //                 let Some(data) = ty.dwarf_type.to_debug_value(
-                //                     type_index,
-                //                     current_address,
-                //                     pid,
-                //                     process_range,
-                //                 )?
-                //                 else {
-                //                     return Ok(None);
-                //                 };
-                //                 buffer.push(data);
-                //             } else {
-                //                 // If the current address is out of bounds then it wrapped around
-                //                 // In that case get the offset by how far out of bounds it is and restart at the beginning pointer
-                //                 let offset = current_address - maximum_address;
-                //                 let current_address = heap_pointer_value as u64 + offset;
-                //
-                //                 let Some(data) = ty.dwarf_type.to_debug_value(
-                //                     type_index,
-                //                     current_address,
-                //                     pid,
-                //                     process_range,
-                //                 )?
-                //                 else {
-                //                     return Ok(None);
-                //                 };
-                //                 buffer.push(data);
-                //             }
-                //         }
-                //         return Ok(Some(DebugValue::Vec(buffer)));
-                //     }
-                // }
+                if name.starts_with("VecDeque<") {
+                    let len = get_value!(fields, type_index, "len", address, pid, process_range);
+                    let buf = get_value!(fields, type_index, "buf", address, pid, process_range);
+                    let head = get_value!(fields, type_index, "head", address, pid, process_range);
+
+                    let value = get_field!(generics, "T");
+                    let ty = get_type!(type_index, &value.type_offset);
+
+                    let size = get_size!(ty, type_index);
+
+                    if let (
+                        Some(DebugValue::RawVecInner {
+                            heap_pointer_value,
+                            cap,
+                        }),
+                        Some(DebugValue::Unsigned(len)),
+                        Some(DebugValue::Unsigned(head)),
+                    ) = (buf, len, head)
+                    {
+                        if len > cap || cap > MAX_ALLOCATION_SIZE || len > MAX_ALLOCATION_SIZE {
+                            return Ok(Some(DebugValue::InvalidAddress));
+                        }
+
+                        // TODO: Compute Base pointer and Max address instead of storing them
+
+                        // The beginning pointer where the head resides
+                        let base_pointer = heap_pointer_value as u64 + (head * size);
+                        // The maiximum pointer that is within the bounds of the allocated memory
+                        let max_address = heap_pointer_value as u64 + (cap * size);
+
+                        let vec_deq = DebugValue::VecDeque {
+                            heap_ptr: heap_pointer_value as u64,
+                            size,
+                            type_offset: value.type_offset,
+                            count: len,
+                            base_pointer,
+                            max_address
+                        };
+                        
+                        return Ok(Some(vec_deq));
+                    }
+                }
 
                 if name.starts_with("HashSet<") && fields.iter().any(|s| s.name == "map") {
                     let map = get_value!(fields, type_index, "map", address, pid, process_range);
